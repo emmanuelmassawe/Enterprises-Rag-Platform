@@ -1,6 +1,9 @@
 import { auth } from "@/auth";
 import { identityForEmail } from "@/lib/server/identity-directory";
 
+// Streaming answers must survive Vercel's function-duration cap (Hobby max).
+export const maxDuration = 60;
+
 type RouteContext = { params: Promise<{ path: string[] }> };
 const forwardedHeaders = ["accept", "content-type", "idempotency-key", "if-match", "traceparent", "x-request-id"];
 

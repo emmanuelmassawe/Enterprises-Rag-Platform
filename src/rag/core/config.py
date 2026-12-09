@@ -111,6 +111,31 @@ class Settings(BaseSettings):
         """Treat empty local environment variables as unset rather than malformed secrets."""
         return None if value == "" else value
 
+    @field_validator("database_url", "migration_database_url", mode="before")
+    @classmethod
+    def normalize_provider_database_url(cls, value: object) -> object:
+        """Accept managed-Postgres URLs that use the legacy scheme or libpq sslmode.
+
+        Providers such as Render hand out ``postgres://...?sslmode=require`` for
+        external connections. The async engine requires the ``postgresql+asyncpg``
+        scheme, and asyncpg accepts ``ssl`` rather than ``sslmode``.
+        """
+        if not isinstance(value, str):
+            return value
+        scheme, separator, remainder = value.partition("://")
+        if separator and scheme in {"postgres", "postgresql"}:
+            value = f"postgresql+asyncpg://{remainder}"
+        if "sslmode=" in value:
+            base, _, query = value.partition("?")
+            rewritten = "&".join(
+                f"ssl={parameter.partition('=')[2]}"
+                if parameter.startswith("sslmode=")
+                else parameter
+                for parameter in query.split("&")
+            )
+            value = f"{base}?{rewritten}" if rewritten else base
+        return value
+
     @field_validator("metrics_scrape_token", mode="before")
     @classmethod
     def validate_metrics_token(cls, token: object) -> object:

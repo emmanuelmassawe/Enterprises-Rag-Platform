@@ -6,6 +6,8 @@ All notable changes to this project should be recorded here. The project has not
 
 ### Added
 
+- Render free-tier Blueprint (`render.yaml`) and a Render + Vercel deployment guide (`docs/DEPLOYMENT.md`).
+- Settings normalization for managed-Postgres URLs (`postgres://` legacy scheme and libpq `sslmode`) so provider connection strings work with the async driver.
 - Production-readiness evidence and explicit M9 no-go recommendation with unresolved gates.
 - README architecture diagrams and principle/control mappings.
 - Technical-debt register, contributor guidance and release notes file.

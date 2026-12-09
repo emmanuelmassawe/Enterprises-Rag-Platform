@@ -16,6 +16,7 @@ Foundation for a multi-tenant document question-answering service. The current i
 - [SLOs and operations](docs/SLO.md)
 - [Production readiness and release decision](docs/PRODUCTION_READINESS.md)
 - [Technical debt](docs/TECH_DEBT.md)
+- [Deployment on Render and Vercel](docs/DEPLOYMENT.md)
 - [Contributing](CONTRIBUTING.md)
 - [Changelog](CHANGELOG.md)
 
