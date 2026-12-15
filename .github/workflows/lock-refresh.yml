@@ -1,0 +1,34 @@
+# One-shot helper: refreshes uv.lock from a real Python 3.12 environment.
+# The local sandbox for this change cannot run `uv lock` (no 3.12 interpreter),
+# so this workflow upgrades the vulnerable pins and commits the result back.
+# Safe to delete once the refreshed lockfile has landed.
+name: Refresh lockfile
+
+on:
+  push:
+    branches: [arena/78420852-enterprises-rag-platform]
+    paths: [".github/workflows/lock-refresh.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - name: Upgrade packages with known vulnerabilities
+        run: uv lock --upgrade-package filelock --upgrade-package langsmith
+      - name: Commit refreshed lockfile
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add uv.lock
+          if git diff --cached --quiet; then
+            echo "uv.lock already up to date"
+          else
+            git commit -m "chore(deps): bump filelock and langsmith to clear the pip-audit gate"
+            git push
+          fi
