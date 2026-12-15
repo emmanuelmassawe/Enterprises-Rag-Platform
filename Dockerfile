@@ -22,6 +22,7 @@ COPY alembic.ini ./
 COPY --from=builder /wheels /wheels
 RUN pip install --no-cache-dir /wheels/* && rm -rf /wheels
 COPY --chown=app:app src ./src
+COPY --chown=app:app scripts/render-start.sh ./render-start.sh
 USER app
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
