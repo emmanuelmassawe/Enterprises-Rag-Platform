@@ -1,0 +1,93 @@
+# Render Blueprint — Enterprise RAG platform (free-tier profile).
+#
+# Creates the full API stack on Render's $0 tier:
+#   rag-api   — free web service (Docker): FastAPI + the ARQ ingestion worker
+#               merged into one container, because Render has no free instance
+#               type for background workers.
+#   rag-db    — free Render Postgres (1 GB; expires 30 days after creation).
+#   rag-redis — free Render Key Value (25 MB, not persisted across restarts).
+#
+# The Next.js workspace is NOT deployed here — it runs on Vercel.
+# See docs/DEPLOYMENT.md for the full walkthrough (bootstrap, Google OAuth,
+# Vercel environment variables) and the paid-tier upgrade path.
+
+envVarGroups:
+  - name: rag-runtime
+    envVars:
+      # `development` skips the staging/production requirement for a private S3
+      # bucket. Switch to staging/production only after configuring BLOB_* S3.
+      - key: APP_ENV
+        value: development
+      - key: LOG_LEVEL
+        value: INFO
+      - key: RELEASE_VERSION
+        value: render-free-blueprint
+      # Local blob backend on the container filesystem. Uploaded PDFs are lost
+      # on every redeploy; configure S3 for durable document storage.
+      - key: BLOB_BACKEND
+        value: local
+      - key: BLOB_LOCAL_ROOT
+        value: /var/lib/rag/blobs
+
+services:
+  # API + ingestion worker in one free container. The Docker command runs
+  # migrations, starts the ARQ worker in the background, then execs uvicorn.
+  # Free services do not support preDeployCommand, hence migrations here.
+  - type: web
+    name: rag-api
+    runtime: docker
+    region: frankfurt
+    plan: free
+    healthCheckPath: /readyz
+    autoDeployTrigger: commit
+    dockerCommand: >-
+      sh -c 'MIGRATION_DATABASE_URL="$DATABASE_URL" alembic upgrade head || exit 1;
+      arq rag.workers.ingestion.WorkerSettings &
+      exec uvicorn rag.composition:app --app-dir src --host 0.0.0.0 --port "${PORT:-10000}" --no-server-header'
+    envVars:
+      - fromGroup: rag-runtime
+      - key: DATABASE_URL
+        fromDatabase:
+          name: rag-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: rag-redis
+          property: connectionString
+      - key: CACHE_REDIS_URL
+        fromService:
+          type: keyvalue
+          name: rag-redis
+          property: connectionString
+      # Entered once in the Render dashboard when the Blueprint is created.
+      # Required for embeddings and answer generation (one shared Gemini key).
+      - key: EMBEDDING_API_KEY
+        sync: false
+      # Protects /metrics; Render generates a strong value. View it under the
+      # service's Environment tab when a scraper needs it.
+      - key: METRICS_SCRAPE_TOKEN
+        generateValue: true
+
+  # Free Redis-compatible store shared by the ARQ queue, the rate limiter and
+  # the query cache (distinct `rag:*` key namespaces, one database index).
+  # Internal connections only; free instances do not persist data.
+  - type: keyvalue
+    name: rag-redis
+    region: frankfurt
+    plan: free
+    ipAllowList: []
+    # Queue-safe policy: never evict queued ingestion jobs. Cache entries are
+    # not evicted under pressure at demo scale.
+    maxmemoryPolicy: noeviction
+
+databases:
+  # Free Postgres (fixed 1 GB, expires 30 days after creation — upgrade or
+  # export before then). The IP allow list intentionally stays open so an
+  # operator can run the first-tenant bootstrap from a local machine over the
+  # external URL; restrict it to your services afterwards if you prefer.
+  - name: rag-db
+    plan: free
+    region: frankfurt
+    postgresMajorVersion: "17"
+    databaseName: enterprise_rag
