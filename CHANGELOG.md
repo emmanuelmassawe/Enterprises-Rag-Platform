@@ -14,6 +14,7 @@ All notable changes to this project should be recorded here. The project has not
 
 ### Changed
 
+- Dependency refresh: filelock 4.6.1 and langsmith 0.16.12 (orjson 3.13.0 removed in favour of meteorjson) to clear the pip-audit gate.
 - README links now include the security, operations and readiness documents.
 
 ### Verification notes
