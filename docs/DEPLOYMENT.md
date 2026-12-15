@@ -103,7 +103,7 @@ In the OAuth client created in *Prerequisites*, add the redirect URI `https://<Y
 
 When you are ready to pay (or to run a proper staging profile):
 
-1. **Split the ingestion worker.** Remove the `arq … &` segment from `rag-api`'s `dockerCommand` (optionally move migrations into `preDeployCommand`, which paid plans support) and add a dedicated worker:
+1. **Split the ingestion worker.** Remove the `arq … &` line from `scripts/render-start.sh` (and point `dockerCommand` back at `uvicorn`), optionally moving migrations into `preDeployCommand`, which paid plans support, then add a dedicated worker:
    ```yaml
    - type: worker
      name: rag-worker

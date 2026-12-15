@@ -30,9 +30,11 @@ envVarGroups:
         value: /var/lib/rag/blobs
 
 services:
-  # API + ingestion worker in one free container. The Docker command runs
-  # migrations, starts the ARQ worker in the background, then execs uvicorn.
-  # Free services do not support preDeployCommand, hence migrations here.
+  # API + ingestion worker in one free container. The start script (copied into
+  # the image) runs migrations, starts the ARQ worker in the background, then
+  # execs uvicorn. Free services do not support preDeployCommand, hence
+  # migrations happen at start. The command stays quote- and operator-free so
+  # no deploy layer can mangle it.
   - type: web
     name: rag-api
     runtime: docker
@@ -40,10 +42,7 @@ services:
     plan: free
     healthCheckPath: /readyz
     autoDeployTrigger: commit
-    dockerCommand: >-
-      sh -c 'MIGRATION_DATABASE_URL="$DATABASE_URL" alembic upgrade head || exit 1;
-      arq rag.workers.ingestion.WorkerSettings &
-      exec uvicorn rag.composition:app --app-dir src --host 0.0.0.0 --port "${PORT:-10000}" --no-server-header'
+    dockerCommand: sh render-start.sh
     envVars:
       - fromGroup: rag-runtime
       - key: DATABASE_URL
