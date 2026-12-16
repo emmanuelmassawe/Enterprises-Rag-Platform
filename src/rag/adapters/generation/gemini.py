@@ -8,7 +8,7 @@ from typing import Literal
 import structlog
 from google import genai
 from google.genai import types
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from rag.domain.ports.query import GeneratedClaim, GenerationResult
 
@@ -18,17 +18,19 @@ class GenerationProviderUnavailable(RuntimeError):
 
 
 class _Claim(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    # No string length constraints: gemini-3.8 rejects minLength/maxLength
-    # schema keywords with HTTP 400 (Google's structured-output subset).
+    # extra="forbid" is omitted on purpose: the google-genai SDK serialises
+    # it into the wire schema as "additional_properties", which the Gemini
+    # API rejects with HTTP 400 INVALID_ARGUMENT. String length constraints
+    # are omitted too: minLength/maxLength sit outside Google's
+    # structured-output schema subset (also HTTP 400). Unknown response
+    # fields are ignored at parse time; claim chunk IDs are validated
+    # against retrieved evidence by the query service.
     text: str
     chunk_ids: list[str] = Field(min_length=1, max_length=20)
 
 
 class _StructuredAnswer(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+    # extra="forbid" omitted for the same wire-schema reason as _Claim.
     claims: list[_Claim] = Field(max_length=20)
     refusal_code: Literal["insufficient_evidence", "policy_refusal"] | None = None
 
