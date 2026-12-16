@@ -53,6 +53,9 @@ class Settings(BaseSettings):
     # exhaust the budget before any structured output is produced.
     generation_max_output_tokens: int = Field(default=8192, ge=64, le=8192)
     generation_max_concurrency: int = Field(default=8, ge=1, le=64)
+    generation_fallback_model: str | None = Field(
+        default="gemini-3.5-flash-lite", min_length=1, max_length=100
+    )
     generation_enabled: bool = True
     query_context_token_budget: int = Field(default=6000, ge=256, le=32_000)
     query_minimum_similarity: float = Field(default=0.35, ge=0.0, le=1.0)

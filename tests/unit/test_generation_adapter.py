@@ -4,6 +4,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
+from google.genai import errors as genai_errors
 
 from rag.adapters.generation import gemini
 from rag.adapters.generation.gemini import GeminiAnswerGenerator, GenerationProviderUnavailable
@@ -74,4 +75,66 @@ async def test_gemini_adapter_rejects_invalid_structured_output(
     generator = GeminiAnswerGenerator("test-key", "model", 5, 256, 1)
 
     with pytest.raises(GenerationProviderUnavailable, match="did not match schema"):
+        await generator.generate("system", "user")
+
+
+def _unavailable_error() -> genai_errors.ServerError:
+    return genai_errors.ServerError(
+        503,
+        {"error": {"code": 503, "message": "busy", "status": "UNAVAILABLE"}},
+        None,
+    )
+
+
+@pytest.mark.asyncio
+async def test_gemini_adapter_falls_back_after_server_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class _FlakyModels(_Models):
+        def __init__(self, text: str) -> None:
+            super().__init__(text)
+            self.calls = 0
+
+        async def generate_content(self, **kwargs: object) -> SimpleNamespace:
+            self.calls += 1
+            if self.calls == 1:
+                raise _unavailable_error()
+            return await super().generate_content(**kwargs)
+
+    models = _FlakyModels(
+        json.dumps(
+            {
+                "claims": [{"text": "Supported claim.", "chunk_ids": ["chunk-1"]}],
+                "refusal_code": None,
+            }
+        )
+    )
+    client = _Client(models)
+    monkeypatch.setattr(gemini.genai, "Client", lambda **kwargs: client)
+    generator = GeminiAnswerGenerator(
+        "test-key", "gemini-3.8-flash", 5, 256, 2, "gemini-3.5-flash-lite"
+    )
+
+    result = await generator.generate("system", "user")
+
+    assert models.calls == 2
+    assert models.kwargs["model"] == "gemini-3.5-flash-lite"
+    assert result.claims[0].chunk_ids == ("chunk-1",)
+    await generator.close()
+
+
+@pytest.mark.asyncio
+async def test_gemini_adapter_wraps_server_error_without_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class _FailingModels(_Models):
+        async def generate_content(self, **kwargs: object) -> SimpleNamespace:
+            raise _unavailable_error()
+
+    models = _FailingModels("")
+    client = _Client(models)
+    monkeypatch.setattr(gemini.genai, "Client", lambda **kwargs: client)
+    generator = GeminiAnswerGenerator("test-key", "model", 5, 256, 1)
+
+    with pytest.raises(GenerationProviderUnavailable, match="generation provider unavailable"):
         await generator.generate("system", "user")

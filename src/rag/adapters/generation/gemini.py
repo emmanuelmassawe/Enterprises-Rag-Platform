@@ -7,7 +7,7 @@ from typing import Literal
 
 import structlog
 from google import genai
-from google.genai import types
+from google.genai import errors, types
 from pydantic import BaseModel, ValidationError
 
 from rag.domain.ports.query import GeneratedClaim, GenerationResult
@@ -35,7 +35,7 @@ class _StructuredAnswer(BaseModel):
 
 
 class GeminiAnswerGenerator:
-    """Call Gemini asynchronously with JSON-schema output and no tools configured."""
+    """Call Gemini asynchronously with JSON-schema output, no tools, and a fallback model."""
 
     def __init__(
         self,
@@ -44,8 +44,10 @@ class GeminiAnswerGenerator:
         timeout_seconds: float,
         max_output_tokens: int,
         max_concurrency: int,
+        fallback_model: str | None = None,
     ) -> None:
         self.model = model
+        self._fallback_model = fallback_model
         self._max_output_tokens = max_output_tokens
         self._semaphore = asyncio.Semaphore(max_concurrency)
         self._client = genai.Client(
@@ -55,28 +57,30 @@ class GeminiAnswerGenerator:
 
     async def generate(self, system_instruction: str, user_content: str) -> GenerationResult:
         try:
-            async with self._semaphore:
-                response = await self._client.aio.models.generate_content(
-                    model=self.model,
-                    contents=user_content,
-                    config=types.GenerateContentConfig(
-                        system_instruction=system_instruction,
-                        response_mime_type="application/json",
-                        response_schema=_StructuredAnswer,
-                        max_output_tokens=self._max_output_tokens,
-                        # Default thinking on gemini-3.8-flash overruns the
-                        # API deadline (504 DEADLINE_EXCEEDED even after the
-                        # SDK's four retries); "low" keeps the short structured
-                        # answer well inside it ("minimal" errors on 3.8).
-                        thinking_config=types.ThinkingConfig(thinking_level="low"),
-                    ),
-                )
-        except Exception as exc:
-            # gemini-3.8-flash rejects `temperature` with HTTP 400, so no
-            # sampling parameter is sent; log the provider cause before masking.
-            structlog.get_logger("generation").exception(
-                "generation_provider_failed", model=self.model
+            response = await self._invoke(self.model, system_instruction, user_content)
+        except errors.ServerError as exc:
+            # Server errors (503 demand spikes, 504 deadlines) survive the
+            # SDK's retries; retry once more on the fallback model instead of
+            # failing the query outright.
+            if self._fallback_model is None:
+                self._log_failure(self.model)
+                raise GenerationProviderUnavailable("generation provider unavailable") from exc
+            structlog.get_logger("generation").warning(
+                "generation_primary_failed_trying_fallback",
+                model=self.model,
+                code=exc.code,
             )
+            try:
+                response = await self._invoke(
+                    self._fallback_model, system_instruction, user_content
+                )
+            except Exception as fallback_exc:
+                self._log_failure(self._fallback_model)
+                raise GenerationProviderUnavailable(
+                    "generation provider unavailable"
+                ) from fallback_exc
+        except Exception as exc:
+            self._log_failure(self.model)
             raise GenerationProviderUnavailable("generation provider unavailable") from exc
         if not response.text:
             raise GenerationProviderUnavailable("generation returned no structured response")
@@ -103,6 +107,31 @@ class GeminiAnswerGenerator:
             else 0,
             finish_reason=finish_reason,
         )
+
+    async def _invoke(
+        self, model: str, system_instruction: str, user_content: str
+    ) -> types.GenerateContentResponse:
+        async with self._semaphore:
+            return await self._client.aio.models.generate_content(
+                model=model,
+                contents=user_content,
+                config=types.GenerateContentConfig(
+                    system_instruction=system_instruction,
+                    response_mime_type="application/json",
+                    response_schema=_StructuredAnswer,
+                    max_output_tokens=self._max_output_tokens,
+                    # Default thinking on gemini-3.8-flash overruns the
+                    # API deadline (504 DEADLINE_EXCEEDED even after the
+                    # SDK's four retries); "low" keeps the short structured
+                    # answer well inside it ("minimal" errors on 3.8).
+                    thinking_config=types.ThinkingConfig(thinking_level="low"),
+                ),
+            )
+
+    @staticmethod
+    def _log_failure(model: str) -> None:
+        # Call only from an except block so structlog captures the cause.
+        structlog.get_logger("generation").exception("generation_provider_failed", model=model)
 
     async def close(self) -> None:
         await self._client.aio.aclose()
