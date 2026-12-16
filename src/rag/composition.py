@@ -113,6 +113,7 @@ answer_generator = (
         settings.generation_timeout_seconds,
         settings.generation_max_output_tokens,
         settings.generation_max_concurrency,
+        settings.generation_fallback_model,
     )
     if settings.embedding_api_key is not None and database is not None
     else None
