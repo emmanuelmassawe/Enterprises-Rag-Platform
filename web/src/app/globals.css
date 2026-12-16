@@ -57,27 +57,32 @@ button { -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 a { color: inherit; }
 
-.surface { border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--panel); box-shadow: var(--shadow-card); }
-.surface-soft { border: 1px solid var(--line); border-radius: 1rem; background: var(--panel-soft); }
-.icon-button { display: inline-flex; min-width: 44px; min-height: 44px; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 0.8rem; color: var(--muted); transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease; }
-.icon-button:hover { background: var(--panel-soft); color: var(--ink); }
-.primary-button { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; gap: 0.55rem; border-radius: 0.85rem; background: var(--brand); padding: 0.65rem 1rem; color: #fff; font-weight: 650; transition: background-color 160ms ease, transform 160ms ease; }
-.dark .primary-button { color: #10261c; }
-.primary-button:hover { background: var(--brand-strong); transform: translateY(-1px); }
-.secondary-button { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; gap: 0.5rem; border: 1px solid var(--line); border-radius: 0.85rem; background: var(--panel); padding: 0.6rem 0.9rem; color: var(--ink); font-weight: 600; }
-.secondary-button:hover { background: var(--panel-soft); }
-.field { min-height: 44px; width: 100%; border: 1px solid var(--line); border-radius: 0.8rem; background: var(--panel); padding: 0.7rem 0.85rem; color: var(--ink); }
-.field::placeholder { color: var(--muted); opacity: 0.78; }
-.prose-safe :where(p, ul, ol, blockquote, pre) { margin-block: 0.65rem; }
-.prose-safe :where(ul, ol) { padding-inline-start: 1.35rem; }
-.prose-safe ul { list-style: disc; }
-.prose-safe ol { list-style: decimal; }
-.prose-safe blockquote { border-inline-start: 3px solid var(--gold); padding-inline-start: 0.85rem; color: var(--muted); }
-.prose-safe code { border-radius: 0.3rem; background: var(--panel-soft); padding: 0.1rem 0.3rem; font-size: 0.9em; }
-.prose-safe pre { overflow-x: auto; border-radius: 0.8rem; background: var(--panel-soft); padding: 1rem; }
-.prose-safe a { color: var(--brand-strong); text-decoration: underline; text-underline-offset: 2px; }
-.skip-link { position: absolute; z-index: 100; top: 0.5rem; left: 0.5rem; transform: translateY(-150%); border-radius: 0.5rem; background: var(--panel); padding: 0.75rem 1rem; }
-.skip-link:focus { transform: translateY(0); }
+/* Component classes live in the components layer so Tailwind utilities
+   (e.g. `lg:hidden` on the sidebar X/hamburger) override them — unlayered
+   rules would win over @layer utilities at every breakpoint. */
+@layer components {
+  .surface { border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--panel); box-shadow: var(--shadow-card); }
+  .surface-soft { border: 1px solid var(--line); border-radius: 1rem; background: var(--panel-soft); }
+  .icon-button { display: inline-flex; min-width: 44px; min-height: 44px; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 0.8rem; color: var(--muted); transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease; }
+  .icon-button:hover { background: var(--panel-soft); color: var(--ink); }
+  .primary-button { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; gap: 0.55rem; border-radius: 0.85rem; background: var(--brand); padding: 0.65rem 1rem; color: #fff; font-weight: 650; transition: background-color 160ms ease, transform 160ms ease; }
+  .dark .primary-button { color: #10261c; }
+  .primary-button:hover { background: var(--brand-strong); transform: translateY(-1px); }
+  .secondary-button { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; gap: 0.5rem; border: 1px solid var(--line); border-radius: 0.85rem; background: var(--panel); padding: 0.6rem 0.9rem; color: var(--ink); font-weight: 600; }
+  .secondary-button:hover { background: var(--panel-soft); }
+  .field { min-height: 44px; width: 100%; border: 1px solid var(--line); border-radius: 0.8rem; background: var(--panel); padding: 0.7rem 0.85rem; color: var(--ink); }
+  .field::placeholder { color: var(--muted); opacity: 0.78; }
+  .prose-safe :where(p, ul, ol, blockquote, pre) { margin-block: 0.65rem; }
+  .prose-safe :where(ul, ol) { padding-inline-start: 1.35rem; }
+  .prose-safe ul { list-style: disc; }
+  .prose-safe ol { list-style: decimal; }
+  .prose-safe blockquote { border-inline-start: 3px solid var(--gold); padding-inline-start: 0.85rem; color: var(--muted); }
+  .prose-safe code { border-radius: 0.3rem; background: var(--panel-soft); padding: 0.1rem 0.3rem; font-size: 0.9em; }
+  .prose-safe pre { overflow-x: auto; border-radius: 0.8rem; background: var(--panel-soft); padding: 1rem; }
+  .prose-safe a { color: var(--brand-strong); text-decoration: underline; text-underline-offset: 2px; }
+  .skip-link { position: absolute; z-index: 100; top: 0.5rem; left: 0.5rem; transform: translateY(-150%); border-radius: 0.5rem; background: var(--panel); padding: 0.75rem 1rem; }
+  .skip-link:focus { transform: translateY(0); }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
