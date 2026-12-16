@@ -20,7 +20,7 @@ All notable changes to this project should be recorded here. The project has not
 
 ### Fixed
 
-- Live Gemini queries against `gemini-3.8-flash`: stopped sending `temperature`, `minLength`/`maxLength` schema keywords, and `extra="forbid"` (the SDK serialises the latter as `additional_properties`), all rejected by the API with HTTP 400; provider failures are now logged with their underlying cause instead of masked.
+- Live Gemini queries against `gemini-3.8-flash`: the response schema is now bare (`temperature`, `minLength`/`maxLength`, `extra="forbid"`/`additional_properties`, and nested `minItems`/`maxItems` array bounds removed) — every one of these was rejected by the API with HTTP 400, the last as a schema-complexity "too many states" error; provider failures are logged with their underlying cause instead of masked.
 
 ### Verification notes
 
