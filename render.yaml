@@ -45,10 +45,11 @@ services:
     dockerCommand: sh render-start.sh
     envVars:
       - fromGroup: rag-runtime
+      # Supabase (session-pooler URL from Dashboard → Connect, keep the
+      # ?sslmode=require suffix). sync:false keeps this secret out of the
+      # public repository — paste the value in: Environment → DATABASE_URL.
       - key: DATABASE_URL
-        fromDatabase:
-          name: rag-db
-          property: connectionString
+        sync: false
       - key: REDIS_URL
         fromService:
           type: keyvalue
