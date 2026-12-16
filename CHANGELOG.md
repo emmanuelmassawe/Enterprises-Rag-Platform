@@ -22,6 +22,7 @@ All notable changes to this project should be recorded here. The project has not
 
 - Live Gemini queries against `gemini-3.8-flash`: the response schema is now bare (`temperature`, `minLength`/`maxLength`, `extra="forbid"`/`additional_properties`, and nested `minItems`/`maxItems` array bounds removed) — every one of these was rejected by the API with HTTP 400, the last as a schema-complexity "too many states" error — and thinking is pinned to `low` because default thinking overran the API deadline (504 DEADLINE_EXCEEDED after four SDK retries); provider failures are logged with their underlying cause instead of masked.
 - Generation falls back to `gemini-3.5-flash-lite` when `gemini-3.8-flash` still fails with server errors (503 demand spikes) after the SDK's retries; configurable via `GENERATION_FALLBACK_MODEL`.
+- Frontend closing bugs: the mobile navigation drawer now closes when a conversation or New chat is selected, and the chat collection-scope dropdown closes on outside click or Escape (previously only via its Done button).
 
 ### Verification notes
 

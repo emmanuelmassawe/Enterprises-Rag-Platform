@@ -67,6 +67,7 @@ export function Workspace({ locale, email, displayName }: { locale: string; emai
     setLocalMessages([]);
     setLocalMessagesConversationId(created.id);
     setView("chat");
+    setMobileMenu(false);
   }, [queryClient]);
   useEffect(() => {
     const refresh = () => void queryClient.invalidateQueries({ queryKey: ["conversations"] });
@@ -140,7 +141,7 @@ export function Workspace({ locale, email, displayName }: { locale: string; emai
             <div className="relative mb-2"><Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" size={15} /><input className="field min-h-10 border-transparent bg-panel-soft pl-9 text-sm" placeholder={t("search")} value={search} onChange={(event) => setSearch(event.target.value)} aria-label={t("history")} /></div>
             <div className="min-h-0 flex-1 space-y-1 overflow-y-auto pr-1">
               {(conversations.data?.items ?? []).map((conversation) => <div key={conversation.id} className={`group flex items-center rounded-xl ${activeConversation === conversation.id ? "bg-panel-soft" : "hover:bg-panel-soft"}`}>
-                <button className="flex min-h-10 min-w-0 flex-1 items-center gap-2 px-3 text-left text-[13px] text-muted hover:text-ink" onClick={() => { setActiveConversation(conversation.id); setLocalMessagesConversationId(null); setCitation(null); }}><MessageSquareText size={15} className="shrink-0" /><span className="truncate">{conversation.title}</span>{conversation.pinned && <Pin size={12} className="shrink-0 text-gold" />}</button>
+                <button className="flex min-h-10 min-w-0 flex-1 items-center gap-2 px-3 text-left text-[13px] text-muted hover:text-ink" onClick={() => { setActiveConversation(conversation.id); setLocalMessagesConversationId(null); setCitation(null); setMobileMenu(false); }}><MessageSquareText size={15} className="shrink-0" /><span className="truncate">{conversation.title}</span>{conversation.pinned && <Pin size={12} className="shrink-0 text-gold" />}</button>
                 <div className="flex pr-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
                   <button className="icon-button !min-h-8 !min-w-8" title={conversation.pinned ? t("unpin") : t("pin")} aria-label={conversation.pinned ? t("unpin") : t("pin")} onClick={() => void togglePin(conversation)}><Pin size={13} /></button>
                   <button className="icon-button !min-h-8 !min-w-8" title={t("rename")} aria-label={t("rename")} onClick={() => void renameConversation(conversation)}><MoreHorizontal size={16} /></button>
@@ -185,6 +186,7 @@ function ChatView({ t, collections, selectedCollections, setSelectedCollections,
   const [showHelp, setShowHelp] = useState(false);
   const [controller, setController] = useState<AbortController | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const scopeRef = useRef<HTMLDivElement>(null);
   const active = conversations.find((conversation) => conversation.id === activeConversation);
 
   useEffect(() => {
@@ -195,6 +197,21 @@ function ChatView({ t, collections, selectedCollections, setSelectedCollections,
   useEffect(() => {
     if (busy) listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, busy]);
+  useEffect(() => {
+    if (!scopeOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (scopeRef.current && !scopeRef.current.contains(event.target as Node)) setScopeOpen(false);
+    };
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") setScopeOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [scopeOpen]);
 
   function onComposerKey(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void sendQuestion(); }
@@ -277,7 +294,7 @@ function ChatView({ t, collections, selectedCollections, setSelectedCollections,
       <section className="surface flex min-h-[calc(100vh-148px)] min-w-0 flex-col overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-7">
           <div className="min-w-0"><div className="flex items-center gap-2"><span className="grid h-8 w-8 place-items-center rounded-xl bg-brand-tint text-brand"><Sparkles size={16} /></span><h2 className="truncate text-sm font-semibold">{active?.title ?? t("chat")}</h2></div><p className="mt-1 pl-10 text-xs text-muted">Grounded in the collections you choose</p></div>
-          <div className="relative">
+          <div className="relative" ref={scopeRef}>
             <button onClick={() => setScopeOpen(!scopeOpen)} className="secondary-button !min-h-10 gap-2 !rounded-full !px-3 text-xs"><Archive size={14} /><span>{t("scope")}: {selectedCollections.length ? `${selectedCollections.length} selected` : t("allCollections")}</span><ChevronDown size={14} /></button>
             {scopeOpen && <div className="absolute right-0 top-12 z-20 w-72 rounded-2xl border border-line bg-panel p-3 shadow-xl"><p className="px-2 pb-2 text-xs font-semibold text-muted">Choose up to three collections</p>{collections.map((item) => <label key={item.id} className="flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-2 text-sm hover:bg-panel-soft"><input type="checkbox" checked={selectedCollections.includes(item.id)} onChange={() => toggleCollection(item.id)} disabled={!selectedCollections.includes(item.id) && selectedCollections.length >= 3} className="accent-[var(--brand)]" />{item.name}</label>)}{collections.length === 0 && <p className="p-2 text-xs text-muted">Create a collection in Knowledge first.</p>}<button className="secondary-button mt-2 w-full !min-h-9 text-xs" onClick={() => setScopeOpen(false)}>Done</button></div>}
           </div>
