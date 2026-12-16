@@ -64,6 +64,11 @@ class GeminiAnswerGenerator:
                         response_mime_type="application/json",
                         response_schema=_StructuredAnswer,
                         max_output_tokens=self._max_output_tokens,
+                        # Default thinking on gemini-3.8-flash overruns the
+                        # API deadline (504 DEADLINE_EXCEEDED even after the
+                        # SDK's four retries); "low" keeps the short structured
+                        # answer well inside it ("minimal" errors on 3.8).
+                        thinking_config=types.ThinkingConfig(thinking_level="low"),
                     ),
                 )
         except Exception as exc:
