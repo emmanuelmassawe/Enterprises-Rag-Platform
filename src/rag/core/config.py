@@ -49,7 +49,9 @@ class Settings(BaseSettings):
     embedding_timeout_seconds: float = Field(default=20.0, ge=1.0, le=120.0)
     generation_model: str = Field(default="gemini-3.8-flash", min_length=1, max_length=100)
     generation_timeout_seconds: float = Field(default=20.0, ge=1.0, le=120.0)
-    generation_max_output_tokens: int = Field(default=1024, ge=64, le=8192)
+    # Thinking tokens count toward this cap on gemini-3.x; 1024 lets thinking
+    # exhaust the budget before any structured output is produced.
+    generation_max_output_tokens: int = Field(default=8192, ge=64, le=8192)
     generation_max_concurrency: int = Field(default=8, ge=1, le=64)
     generation_enabled: bool = True
     query_context_token_budget: int = Field(default=6000, ge=256, le=32_000)
