@@ -16,6 +16,11 @@ All notable changes to this project should be recorded here. The project has not
 
 - Dependency refresh: filelock 4.6.1 and langsmith 0.16.12 (orjson 3.13.0 removed in favour of meteorjson) to clear the pip-audit gate.
 - README links now include the security, operations and readiness documents.
+- Default `generation_max_output_tokens` raised from 1024 to 8192 so thinking tokens cannot exhaust the cap before structured output.
+
+### Fixed
+
+- Live Gemini queries against `gemini-3.8-flash`: stopped sending `temperature` and `minLength`/`maxLength` schema keywords, which the API rejects with HTTP 400, and log the underlying provider failure cause instead of masking it.
 
 ### Verification notes
 

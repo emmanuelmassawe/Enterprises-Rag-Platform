@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from typing import Literal
 
+import structlog
 from google import genai
 from google.genai import types
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -19,7 +20,9 @@ class GenerationProviderUnavailable(RuntimeError):
 class _Claim(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    text: str = Field(min_length=1, max_length=2_000)
+    # No string length constraints: gemini-3.8 rejects minLength/maxLength
+    # schema keywords with HTTP 400 (Google's structured-output subset).
+    text: str
     chunk_ids: list[str] = Field(min_length=1, max_length=20)
 
 
@@ -60,10 +63,14 @@ class GeminiAnswerGenerator:
                         response_mime_type="application/json",
                         response_schema=_StructuredAnswer,
                         max_output_tokens=self._max_output_tokens,
-                        temperature=0.1,
                     ),
                 )
         except Exception as exc:
+            # gemini-3.8-flash rejects `temperature` with HTTP 400, so no
+            # sampling parameter is sent; log the provider cause before masking.
+            structlog.get_logger("generation").exception(
+                "generation_provider_failed", model=self.model
+            )
             raise GenerationProviderUnavailable("generation provider unavailable") from exc
         if not response.text:
             raise GenerationProviderUnavailable("generation returned no structured response")
