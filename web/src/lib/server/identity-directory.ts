@@ -27,3 +27,36 @@ export function identityForEmail(email: string): WebIdentity | null {
   const match = Object.entries(readDirectory()).find(([address]) => address.toLowerCase() === normalized);
   return match ? { email: match[0].toLowerCase(), ...match[1] } : null;
 }
+
+// Backend-managed identities (granted from the admin UI) resolve through the
+// lookup endpoint. Successful answers are cached briefly to avoid a Render
+// round-trip on every request; failures are never cached, so revoking a person
+// takes effect on their next request.
+const backendCache = new Map<string, { identity: WebIdentity; expires: number }>();
+
+async function backendIdentity(email: string): Promise<WebIdentity | null> {
+  const cached = backendCache.get(email);
+  if (cached && cached.expires > Date.now()) return cached.identity;
+  const lookup = process.env.RAG_IDENTITY_LOOKUP_TOKEN;
+  const base = process.env.RAG_API_URL;
+  if (!lookup || !base) return null;
+  try {
+    const response = await fetch(`${base}/v1/web/identity?email=${encodeURIComponent(email)}`, {
+      headers: { authorization: `Bearer ${lookup}` },
+      signal: AbortSignal.timeout(5_000),
+      cache: "no-store",
+    });
+    if (!response.ok) return null;
+    const data = (await response.json()) as { email: string; role: WebIdentity["role"]; api_key: string };
+    const identity: WebIdentity = { email: data.email, role: data.role, api_key: data.api_key };
+    backendCache.set(email, { identity, expires: Date.now() + 60_000 });
+    return identity;
+  } catch {
+    return null;
+  }
+}
+
+// Static environment directory first (bootstrap), backend People tab second.
+export async function resolveIdentity(email: string): Promise<WebIdentity | null> {
+  return identityForEmail(email) ?? (await backendIdentity(email));
+}
