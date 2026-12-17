@@ -19,6 +19,61 @@ EXPORT_FAILURES = Counter(
     "rag_tracing_export_failures_total", "LangSmith runs dropped or failed during export"
 )
 
+_STAGE_SPECS: tuple[tuple[str, str, str], ...] = (
+    ("guardrails", "chain", "guardrails_ms"),
+    ("retrieval", "retriever", "retrieval_ms"),
+    ("generation", "llm", "generation_ms"),
+    ("citation_verification", "parser", "citation_ms"),
+)
+
+
+def _refusal_stage(outcome: str, code: str) -> str:
+    """Map a refusal reason to the stage run that owns it (empty = root only)."""
+    if outcome == "blocked":
+        return "guardrails"
+    if code == "insufficient_evidence":
+        return "retrieval"
+    if code == "citation_validation_failed":
+        return "citation_verification"
+    if code in {"policy_refusal", "output_scan_blocked"}:
+        return "generation"
+    return ""
+
+
+def _stage_details(stage: str, metadata: dict[str, Any]) -> dict[str, Any]:
+    """Stage-specific content-free metadata (tokens, cost, guardrail reason)."""
+    details: dict[str, Any] = {}
+    if stage == "generation":
+        details.update(
+            {
+                key: metadata[key]
+                for key in (
+                    "model",
+                    "prompt_version",
+                    "input_tokens",
+                    "output_tokens",
+                    "finish_reason",
+                    "cost_usd",
+                )
+                if key in metadata
+            }
+        )
+        details["fallback"] = bool(metadata.get("fallback", False))
+    elif stage == "retrieval":
+        details.update(
+            {
+                key: metadata[key]
+                for key in ("retrieved_chunks", "embedding_model")
+                if key in metadata
+            }
+        )
+    elif stage == "guardrails" and "input_pii_action" in metadata:
+        details["input_pii_action"] = metadata["input_pii_action"]
+    code = metadata.get("refusal_code")
+    if code is not None and _refusal_stage(str(metadata.get("outcome", "")), str(code)) == stage:
+        details["refusal_code"] = code
+    return details
+
 
 class LangSmithTracer(LLMTracer):
     """Export bounded metadata from a worker queue; raw prompts and outputs are excluded."""
@@ -81,7 +136,13 @@ class LangSmithTracer(LLMTracer):
                 "tenant_ref",
                 "finish_reason",
                 "fallback",
-                "cost_estimate_available",
+                "cost_usd",
+                "input_pii_action",
+                "refusal_code",
+                "guardrails_ms",
+                "retrieval_ms",
+                "generation_ms",
+                "citation_ms",
                 "retrieved_chunks",
                 "collection_refs",
             }
@@ -119,9 +180,26 @@ class LangSmithTracer(LLMTracer):
 
     def _export(self, metadata: dict[str, Any]) -> None:
         now = datetime.now(UTC)
-        start_time = now - timedelta(milliseconds=int(metadata["duration_ms"]))
+        start_time = now - timedelta(milliseconds=int(metadata.get("duration_ms", 0)))
         request_ref = str(metadata.get("trace_id", metadata.get("request_id", "unknown")))
         root_id = uuid.uuid5(uuid.NAMESPACE_URL, f"enterprise-rag:{request_ref}")
+        root_keys = (
+            "request_id",
+            "trace_id",
+            "tenant_ref",
+            "environment",
+            "release",
+            "outcome",
+            "collection_refs",
+            "duration_ms",
+            "input_tokens",
+            "output_tokens",
+            "cost_usd",
+            "model",
+            "fallback",
+            "input_pii_action",
+            "refusal_code",
+        )
         self._client.create_run(
             id=root_id,
             name="rag.query",
@@ -131,55 +209,24 @@ class LangSmithTracer(LLMTracer):
             project_name=self._project,
             start_time=start_time,
             end_time=now,
-            extra={
-                "metadata": {
-                    key: metadata[key]
-                    for key in (
-                        "request_id",
-                        "trace_id",
-                        "tenant_ref",
-                        "environment",
-                        "release",
-                        "outcome",
-                        "collection_refs",
-                    )
-                    if key in metadata
-                }
-            },
+            extra={"metadata": {key: metadata[key] for key in root_keys if key in metadata}},
         )
-        stages = (
-            ("retrieval", "retriever"),
-            ("generation", "llm"),
-            ("guardrails", "chain"),
-            ("citation_verification", "parser"),
-        )
-        for stage, run_type in stages:
-            stage_id = uuid.uuid5(root_id, stage)
-            stage_metadata = {
+        cursor = start_time
+        for stage, run_type, stage_ms_key in _STAGE_SPECS:
+            stage_ms = metadata.get(stage_ms_key)
+            if stage_ms is None:
+                continue
+            stage_end = cursor + timedelta(milliseconds=int(stage_ms))
+            stage_metadata: dict[str, Any] = {
                 "stage": stage,
                 "environment": metadata["environment"],
                 "release": metadata["release"],
                 "tenant_ref": metadata["tenant_ref"],
-                "duration_ms": metadata["duration_ms"],
+                "duration_ms": int(stage_ms),
             }
-            if stage == "generation":
-                stage_metadata.update(
-                    {
-                        "model": metadata["model"],
-                        "prompt_version": metadata["prompt_version"],
-                        "input_tokens": metadata["input_tokens"],
-                        "output_tokens": metadata["output_tokens"],
-                        "finish_reason": metadata["finish_reason"],
-                        "fallback": bool(metadata.get("fallback", False)),
-                        "duration_ms": metadata["duration_ms"],
-                        "cost_estimate_available": metadata["cost_estimate_available"],
-                    }
-                )
-            if stage == "retrieval":
-                stage_metadata["retrieved_chunks"] = metadata["retrieved_chunks"]
-                stage_metadata["embedding_model"] = metadata["embedding_model"]
+            stage_metadata.update(_stage_details(stage, metadata))
             self._client.create_run(
-                id=stage_id,
+                id=uuid.uuid5(root_id, stage),
                 parent_run_id=root_id,
                 name=f"rag.{stage}",
                 run_type=cast(
@@ -189,10 +236,11 @@ class LangSmithTracer(LLMTracer):
                 inputs={},
                 outputs={},
                 project_name=self._project,
-                start_time=start_time,
-                end_time=now,
+                start_time=cursor,
+                end_time=stage_end,
                 extra={"metadata": stage_metadata},
             )
+            cursor = stage_end
 
     async def close(self, timeout_seconds: float = 0.25) -> None:
         task = self._task

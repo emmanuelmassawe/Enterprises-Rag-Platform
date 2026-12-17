@@ -519,6 +519,37 @@ async def test_success_records_actual_model_and_fallback_in_audit_and_trace() ->
     assert last["outcome"] == "answered"
     assert last["model"] == "gemini-3.8-flash"
     assert last["fallback_used"] is True
-    assert tracer.runs[-1]["model"] == "gemini-3.8-flash"
-    assert tracer.runs[-1]["fallback"] is True
-    assert tracer.runs[-1]["outcome"] == "answered"
+    trace = tracer.runs[-1]
+    assert trace["model"] == "gemini-3.8-flash"
+    assert trace["fallback"] is True
+    assert trace["outcome"] == "answered"
+    assert trace["cost_usd"] == round((25 * 0.75 + 8 * 3.75) / 1_000_000, 6)
+    assert trace["input_pii_action"] == "flag"
+    assert "refusal_code" not in trace
+    for stage_key in ("guardrails_ms", "retrieval_ms", "generation_ms", "citation_ms"):
+        assert isinstance(trace[stage_key], int)
+        assert trace[stage_key] >= 0
+
+
+@pytest.mark.asyncio
+async def test_blocked_trace_carries_guardrails_timing_and_reason() -> None:
+    tracer = _Tracer()
+    service, _, generator, _ = _service(tracer=tracer)
+    service._input_pii_action = "block"
+    await service.answer(
+        tenant_id=uuid4(),
+        key_id=uuid4(),
+        request_id="req-block-trace",
+        question="Contact person@example.test",
+        collection_ids=[uuid4()],
+        top_k=2,
+        filters={},
+    )
+    assert generator.user_content == ""
+    trace = tracer.runs[-1]
+    assert trace["outcome"] == "blocked"
+    assert trace["refusal_code"] == "sensitive_input_blocked"
+    assert trace["cost_usd"] == 0.0
+    assert isinstance(trace["guardrails_ms"], int)
+    assert "retrieval_ms" not in trace
+    assert "generation_ms" not in trace

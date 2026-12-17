@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -49,7 +49,12 @@ def test_langsmith_export_uses_empty_content_and_nested_allowlisted_metadata(
         "duration_ms": 10,
         "outcome": "answered",
         "finish_reason": "stop",
-        "cost_estimate_available": False,
+        "cost_usd": 0.000123,
+        "input_pii_action": "flag",
+        "guardrails_ms": 1,
+        "retrieval_ms": 2,
+        "generation_ms": 5,
+        "citation_ms": 1,
         "retrieved_chunks": '[{"chunk_id":"opaque","score":0.75}]',
         "collection_refs": "a" * 16,
         "release": "test-release",
@@ -66,6 +71,12 @@ def test_langsmith_export_uses_empty_content_and_nested_allowlisted_metadata(
     assert root_metadata["request_id"] == "req-test"
     assert root_metadata["trace_id"] == metadata["trace_id"]
     assert root_metadata["tenant_ref"] == "a" * 16
+    assert root_metadata["duration_ms"] == 10
+    assert root_metadata["cost_usd"] == 0.000123
+    assert root_metadata["input_tokens"] == 5
+    assert root_metadata["output_tokens"] == 2
+    assert root_metadata["model"] == "synthetic-model"
+    assert "refusal_code" not in root_metadata
     root_id = root["id"]
     assert isinstance(root_id, UUID)
     for child in client.runs[1:]:
@@ -75,11 +86,91 @@ def test_langsmith_export_uses_empty_content_and_nested_allowlisted_metadata(
         assert "private question text" not in serialized
         assert "do-not-export" not in serialized
     assert all(isinstance(run["start_time"], datetime) for run in client.runs)
+    # Each stage owns its own window: sequential, nested inside the root run.
+    previous_end = root["start_time"]
+    for child, expected_ms in zip(client.runs[1:], (1, 2, 5, 1), strict=True):
+        assert child["start_time"] == previous_end
+        assert child["end_time"] - child["start_time"] == timedelta(milliseconds=expected_ms)
+        assert child["extra"]["metadata"]["duration_ms"] == expected_ms
+        previous_end = child["end_time"]
+    assert previous_end <= root["end_time"]
     retrieval = next(run for run in client.runs if run["name"] == "rag.retrieval")
     assert retrieval["extra"]["metadata"]["retrieved_chunks"] == metadata["retrieved_chunks"]
     generation = next(run for run in client.runs if run["name"] == "rag.generation")
     assert generation["extra"]["metadata"]["finish_reason"] == "stop"
     assert generation["extra"]["metadata"]["release"] == "test-release"
+    assert generation["extra"]["metadata"]["cost_usd"] == 0.000123
+    assert generation["extra"]["metadata"]["input_tokens"] == 5
+    guardrails = next(run for run in client.runs if run["name"] == "rag.guardrails")
+    assert guardrails["extra"]["metadata"]["input_pii_action"] == "flag"
+    assert "refusal_code" not in guardrails["extra"]["metadata"]
+
+
+def test_langsmith_export_skips_stages_that_never_ran_and_owns_refusal_reason(
+    monkeypatch: Any,
+) -> None:
+    client = _FakeClient()
+    monkeypatch.setattr(langsmith, "Client", lambda **kwargs: client)
+    tracer = langsmith.LangSmithTracer("synthetic-test-key", "rag-test")
+    base = {
+        "request_id": "req-refused",
+        "trace_id": "f" * 32,
+        "tenant_ref": "b" * 16,
+        "environment": "test",
+        "release": "test-release",
+        "model": "synthetic-model",
+        "embedding_model": "synthetic-embedding",
+        "prompt_version": "query-v1",
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "duration_ms": 40,
+        "outcome": "refused",
+        "finish_reason": "unknown",
+        "cost_usd": 0.0,
+        "input_pii_action": "flag",
+        "refusal_code": "insufficient_evidence",
+        "guardrails_ms": 3,
+        "retrieval_ms": 20,
+        "collection_refs": "c" * 16,
+    }
+    tracer._export(base)
+
+    assert [run["name"] for run in client.runs] == [
+        "rag.query",
+        "rag.guardrails",
+        "rag.retrieval",
+    ]
+    root_metadata = client.runs[0]["extra"]["metadata"]
+    assert root_metadata["refusal_code"] == "insufficient_evidence"
+    retrieval = client.runs[2]
+    assert retrieval["extra"]["metadata"]["refusal_code"] == "insufficient_evidence"
+    guardrails = client.runs[1]
+    assert "refusal_code" not in guardrails["extra"]["metadata"]
+    assert retrieval["start_time"] > client.runs[0]["start_time"]
+
+
+def test_langsmith_export_creates_root_only_when_no_stage_timings(monkeypatch: Any) -> None:
+    client = _FakeClient()
+    monkeypatch.setattr(langsmith, "Client", lambda **kwargs: client)
+    tracer = langsmith.LangSmithTracer("synthetic-test-key", "rag-test")
+    tracer._export(
+        {
+            "request_id": "req-cached",
+            "trace_id": "e" * 32,
+            "tenant_ref": "d" * 16,
+            "environment": "test",
+            "release": "test-release",
+            "duration_ms": 4,
+            "outcome": "cached",
+            "cost_usd": 0.0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+        }
+    )
+    assert len(client.runs) == 1
+    assert client.runs[0]["name"] == "rag.query"
+    assert client.runs[0]["extra"]["metadata"]["duration_ms"] == 4
+    assert client.runs[0]["extra"]["metadata"]["outcome"] == "cached"
 
 
 def test_langsmith_request_queue_drops_unapproved_fields(monkeypatch: Any) -> None:
@@ -123,12 +214,20 @@ def test_record_run_keeps_fallback_and_drops_unlisted_keys(monkeypatch: Any) -> 
             "request_id": "req-1",
             "fallback": True,
             "model": "gemini-3.8-flash",
+            "cost_usd": 0.00042,
+            "generation_ms": 900,
+            "refusal_code": "policy_refusal",
+            "input_pii_action": "block",
             "secret_question": "must not leak",
         }
     )
     queued = tracer._queue.get_nowait()
     assert queued["fallback"] is True
     assert queued["model"] == "gemini-3.8-flash"
+    assert queued["cost_usd"] == 0.00042
+    assert queued["generation_ms"] == 900
+    assert queued["refusal_code"] == "policy_refusal"
+    assert queued["input_pii_action"] == "block"
     assert "secret_question" not in queued
 
 
