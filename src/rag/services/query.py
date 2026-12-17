@@ -12,6 +12,7 @@ from contextlib import suppress
 from dataclasses import asdict, replace
 from uuid import UUID
 
+import structlog
 from prometheus_client import Counter, Histogram
 
 from rag.core.telemetry import current_trace_id
@@ -42,6 +43,7 @@ HTML_TAG = re.compile(r"<[^>]*>")
 URL = re.compile(r"(?i)\b(?:https?://|www\.)\S+")
 QUERY_OUTCOMES = Counter("rag_query_requests_total", "Terminal query outcomes", ["outcome"])
 QUERY_DURATION = Histogram("rag_query_duration_seconds", "Query use-case duration")
+QUERY_CACHE = Counter("rag_query_cache_total", "Query answer-cache outcomes", ["result"])
 
 
 def normalize_question(question: str, max_chars: int = 8_000) -> str:
@@ -169,7 +171,10 @@ class QueryService:
             return input_refusal
         if filters.keys() - ALLOWED_FILTERS:
             raise QueryValidationError("unsupported_filter")
-        use_cache = self._cache is not None and not debug and conversation_id is None
+        # The answer depends only on the cache key inputs (question, collections,
+        # top_k, filters, prompt version): conversation_id never reaches retrieval
+        # or generation, so conversational turns may safely share cached answers.
+        use_cache = self._cache is not None and not debug
         cache_key = self._cache_key(tenant_id, normalized_question, collection_ids, top_k, filters)
         cached_result = await self._cached_answer(
             use_cache,
@@ -658,13 +663,17 @@ class QueryService:
         started: float,
     ) -> QueryResultRecord | None:
         if not enabled:
+            QUERY_CACHE.labels("disabled").inc()
             return None
         cached = await self._cache_get(tenant_id, cache_key)
         if cached is None:
             return None
         result = await self._cached_result(tenant_id, collection_ids, cached, request_id)
         if result is None:
+            QUERY_CACHE.labels("miss").inc()
             return None
+        QUERY_CACHE.labels("hit").inc()
+        structlog.get_logger("query").info("query_cache_hit", request_id=request_id)
         await self._record(
             tenant_id, key_id, request_id, question, result, 0, 0, started, outcome="cached"
         )
@@ -804,9 +813,16 @@ class QueryService:
 
     async def _cache_get(self, tenant_id: UUID, cache_key: str) -> dict[str, object] | None:
         try:
-            return await self._cache.get(tenant_id, cache_key) if self._cache else None
-        except Exception:
+            cached = await self._cache.get(tenant_id, cache_key) if self._cache else None
+        except Exception as exc:
+            QUERY_CACHE.labels("error").inc()
+            structlog.get_logger("query").warning(
+                "query_cache_get_failed", error=type(exc).__name__
+            )
             return None
+        if cached is None:
+            QUERY_CACHE.labels("miss").inc()
+        return cached
 
     async def _cache_set(self, tenant_id: UUID, cache_key: str, result: QueryResultRecord) -> None:
         if self._cache is None:
@@ -818,8 +834,13 @@ class QueryService:
         }
         try:
             await self._cache.set(tenant_id, cache_key, value, self._cache_ttl_seconds)
-        except Exception:
+        except Exception as exc:
+            QUERY_CACHE.labels("error").inc()
+            structlog.get_logger("query").warning(
+                "query_cache_set_failed", error=type(exc).__name__
+            )
             return
+        QUERY_CACHE.labels("stored").inc()
 
     async def _cached_result(
         self,
