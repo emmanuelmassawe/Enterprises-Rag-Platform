@@ -36,6 +36,7 @@ export function Workspace({ locale, email, displayName }: { locale: string; emai
   const [selectedCollections, setSelectedCollections] = useState<string[]>([]);
   const [citation, setCitation] = useState<Citation | null>(null);
   const [mobileMenu, setMobileMenu] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [search, setSearch] = useState("");
   const queryBox = useRef<HTMLTextAreaElement>(null);
   const identity = useQuery({ queryKey: ["identity"], queryFn: async () => {
@@ -123,10 +124,10 @@ export function Workspace({ locale, email, displayName }: { locale: string; emai
     <div className="min-h-screen bg-canvas text-ink">
       <a className="skip-link" href="#main-content">Skip to content</a>
       <div className="flex min-h-screen">
-        <aside className={`${mobileMenu ? "fixed inset-y-0 left-0 z-50 flex w-[284px]" : "hidden"} flex-col border-r border-line bg-panel px-4 py-5 lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-[258px] lg:shrink-0`} aria-label={t("workspace")}>
+        <aside className={`${mobileMenu ? "fixed inset-y-0 left-0 z-50 flex w-[284px]" : "hidden"} flex-col border-r border-line bg-panel px-4 py-5 lg:sticky lg:top-0 ${sidebarCollapsed ? "lg:hidden" : "lg:flex"} lg:h-screen lg:w-[258px] lg:shrink-0`} aria-label={t("workspace")}>
           <div className="flex items-center justify-between px-2">
             <a href={`/${locale}`} className="flex items-center gap-3 rounded-xl" aria-label={t("product")}><span className="grid h-10 w-10 place-items-center rounded-[14px] bg-brand text-white"><BookOpenCheck size={21} /></span><span className="text-[17px] font-semibold tracking-[-.03em]">Sagefield<span className="ml-1 align-top text-[10px] font-medium text-muted">WORKSPACE</span></span></a>
-            <button className="icon-button lg:hidden" onClick={() => setMobileMenu(false)} aria-label={t("cancel")}><X size={19} /></button>
+            <button className="icon-button" onClick={() => { setMobileMenu(false); setSidebarCollapsed(true); }} aria-label={t("cancel")}><X size={19} /></button>
           </div>
           <button className="primary-button mt-8 w-full" onClick={() => void createConversation()}><Plus size={18} />{t("newChat")}</button>
           <nav className="mt-7 space-y-1" aria-label="Main navigation">
@@ -158,7 +159,7 @@ export function Workspace({ locale, email, displayName }: { locale: string; emai
         {mobileMenu && <button className="fixed inset-0 z-40 bg-black/35 lg:hidden" aria-label={t("cancel")} onClick={() => setMobileMenu(false)} />}
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="sticky top-0 z-30 flex h-[72px] items-center justify-between border-b border-line bg-canvas/90 px-4 backdrop-blur-xl sm:px-7">
-            <div className="flex items-center gap-3"><button className="icon-button lg:hidden" onClick={() => setMobileMenu(true)} aria-label="Open navigation"><Menu size={20} /></button><div><p className="text-[11px] font-medium uppercase tracking-[.17em] text-muted">{t("workspace")}</p><h1 className="mt-0.5 text-[17px] font-semibold tracking-[-.02em]">{t(title)}</h1></div></div>
+            <div className="flex items-center gap-3"><button className="icon-button" onClick={() => { setMobileMenu(true); setSidebarCollapsed(false); }} aria-label="Open navigation"><Menu size={20} /></button><div><p className="text-[11px] font-medium uppercase tracking-[.17em] text-muted">{t("workspace")}</p><h1 className="mt-0.5 text-[17px] font-semibold tracking-[-.02em]">{t(title)}</h1></div></div>
             <div className="flex items-center gap-1.5"><button className="icon-button" onClick={changeLocale} aria-label={t("language")} title={t("language")}><Languages size={18} /><span className="ml-1 text-[11px] font-bold uppercase">{locale}</span></button><button className="icon-button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={t("theme")} title={t("theme")}>{theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}</button><button className="icon-button hidden sm:flex" onClick={() => window.dispatchEvent(new Event("sagefield:shortcuts"))} aria-label={t("keyboard")} title={t("keyboard")}><CircleHelp size={18} /></button></div>
           </header>
           <main id="main-content" className="flex-1 p-3 sm:p-5 lg:p-7">
