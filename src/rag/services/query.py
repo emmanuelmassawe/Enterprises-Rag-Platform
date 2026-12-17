@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import re
@@ -692,17 +693,28 @@ class QueryService:
             if len(vectors) != 1 or len(vectors[0]) != self._embedding_dimensions:
                 raise QueryUnavailable("embedding_response_invalid")
             candidate_limit = min(100, max(8, top_k * 4))
-            dense = await self._repository.dense_search(
-                tenant_id,
-                collection_ids,
-                vectors[0],
-                filters,
-                candidate_limit,
-                self._minimum_similarity,
+            # Dense vector search and lexical search hit different indexes and
+            # are independent: running them concurrently removes one full DB
+            # round trip from the critical path without changing RRF results.
+            dense_raw, lexical_raw = await asyncio.gather(
+                self._repository.dense_search(
+                    tenant_id,
+                    collection_ids,
+                    vectors[0],
+                    filters,
+                    candidate_limit,
+                    self._minimum_similarity,
+                ),
+                self._repository.full_text_search(
+                    tenant_id, collection_ids, question, filters, candidate_limit
+                ),
+                return_exceptions=True,
             )
-            lexical = await self._repository.full_text_search(
-                tenant_id, collection_ids, question, filters, candidate_limit
-            )
+            if isinstance(dense_raw, BaseException):
+                raise dense_raw
+            if isinstance(lexical_raw, BaseException):
+                raise lexical_raw
+            dense, lexical = dense_raw, lexical_raw
         except Exception as exc:
             raise QueryUnavailable("retrieval_unavailable") from exc
         return reciprocal_rank_fusion(dense, lexical, top_k)
