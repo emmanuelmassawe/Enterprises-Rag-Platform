@@ -30,3 +30,4 @@ All notable changes to this project should be recorded here. The project has not
 - M9 local suite: 115 passed; branch-aware coverage 83%.
 - `alembic check` on a fresh disposable PostgreSQL schema reports an index/metadata mismatch; see [TD-001](docs/TECH_DEBT.md#technical-debt-and-release-gates).
 - No staging deployment, load/soak, restore, alert, browser accessibility or production release was verified.
+- Sidebar toggle: the sidebar X now collapses the sidebar at every breakpoint and the header hamburger reopens it (both were `lg:hidden` on desktop, so tapping X did nothing); the mobile drawer keeps its PR #11 close paths.
