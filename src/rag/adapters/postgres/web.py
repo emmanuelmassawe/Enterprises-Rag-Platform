@@ -354,6 +354,7 @@ class PostgresWebRepository(WebRepository):
                     ).where(*window)
                 )
             ).one()
+            totals_values = list(row)
             percentile_row = (
                 await session.execute(
                     select(
@@ -378,17 +379,17 @@ class PostgresWebRepository(WebRepository):
             "since": since.isoformat(),
             "until": until.isoformat(),
             "totals": {
-                "query_count": int(row[0] or 0),
-                "answered": int(row[1] or 0),
-                "refused": int(row[2] or 0),
-                "cached": int(row[3] or 0),
-                "blocked": int(row[4] or 0),
-                "generation_disabled": int(row[5] or 0),
-                "unavailable": int(row[6] or 0),
-                "unknown": int(row[7] or 0),
-                "fallback_count": int(row[8] or 0),
-                "input_tokens": int(row[9] or 0),
-                "output_tokens": int(row[10] or 0),
+                "query_count": int(totals_values[0] or 0),
+                "answered": int(totals_values[1] or 0),
+                "refused": int(totals_values[2] or 0),
+                "cached": int(totals_values[3] or 0),
+                "blocked": int(totals_values[4] or 0),
+                "generation_disabled": int(totals_values[5] or 0),
+                "unavailable": int(totals_values[6] or 0),
+                "unknown": int(totals_values[7] or 0),
+                "fallback_count": int(totals_values[8] or 0),
+                "input_tokens": int(totals_values[9] or 0),
+                "output_tokens": int(totals_values[10] or 0),
                 "p50_latency_ms": int(percentile_row[0] or 0),
                 "p95_latency_ms": int(percentile_row[1] or 0),
                 "estimated_cost_usd": None,
