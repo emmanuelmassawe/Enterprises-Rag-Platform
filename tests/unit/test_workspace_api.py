@@ -95,6 +95,43 @@ class _Workspace:
     async def usage(self, _: UUID, since: datetime, until: datetime):
         return {"since": since.isoformat(), "until": until.isoformat(), "query_count": 2}
 
+    async def observability(self, _: UUID, since: datetime, until: datetime, limit: int):
+        return {
+            "since": since.isoformat(),
+            "until": until.isoformat(),
+            "totals": {
+                "query_count": 3,
+                "answered": 2,
+                "refused": 0,
+                "cached": 1,
+                "blocked": 0,
+                "generation_disabled": 0,
+                "unavailable": 1,
+                "unknown": 0,
+                "fallback_count": 1,
+                "input_tokens": 1_000_000,
+                "output_tokens": 500_000,
+                "p50_latency_ms": 400,
+                "p95_latency_ms": 900,
+                "estimated_cost_usd": None,
+                "cost_note": "Provider price schedule is not configured.",
+            },
+            "recent": [
+                {
+                    "created_at": datetime.now(UTC).isoformat(),
+                    "outcome": "answered",
+                    "question_head": "What is the leave policy?",
+                    "latency_ms": 420,
+                    "input_tokens": 600,
+                    "output_tokens": 300,
+                    "model": "gemini-3.8-flash",
+                    "fallback_used": True,
+                    "request_id": "req-1",
+                    "feedback": None,
+                }
+            ],
+        }
+
 
 def _client(
     repository: _Workspace | None = None,
@@ -298,3 +335,35 @@ def test_workspace_storage_missing_returns_problem_details() -> None:
         response = client.get("/v1/collections", headers=_auth())
     assert response.status_code == 503
     assert response.json()["code"] == "dependency_unavailable"
+
+
+def test_observability_reports_totals_recent_and_estimated_cost() -> None:
+    client, _, _ = _client()
+    with client:
+        response = client.get("/v1/admin/observability", headers=_auth())
+    assert response.status_code == 200
+    body = response.json()
+    totals = body["totals"]
+    assert totals["query_count"] == 3
+    assert totals["unavailable"] == 1
+    assert totals["fallback_count"] == 1
+    assert totals["p50_latency_ms"] == 400
+    # 1M * $0.75 + 0.5M * $3.75 per 1M = $2.625
+    assert totals["estimated_cost_usd"] == 2.625
+    assert "per 1M tokens" in totals["cost_note"]
+    recent = body["recent"]
+    assert len(recent) == 1
+    assert recent[0]["outcome"] == "answered"
+    assert recent[0]["question_head"] == "What is the leave policy?"
+    assert recent[0]["fallback_used"] is True
+
+
+def test_observability_rejects_an_invalid_date_range() -> None:
+    client, _, _ = _client()
+    with client:
+        response = client.get(
+            "/v1/admin/observability?since=2026-05-01T00:00:00Z&until=2026-04-01T00:00:00Z",
+            headers=_auth(),
+        )
+    assert response.status_code == 422
+    assert response.json()["code"] == "validation_failed"

@@ -328,6 +328,90 @@ class PostgresWebRepository(WebRepository):
             "cost_note": "Provider price schedule is not configured.",
         }
 
+    async def observability(
+        self, tenant_id: UUID, since: datetime, until: datetime, limit: int
+    ) -> dict[str, object]:
+        window = (
+            QueryLog.tenant_id == tenant_id,
+            QueryLog.created_at >= since,
+            QueryLog.created_at < until,
+        )
+        async with self._database.tenant_session(tenant_id) as session:
+            row = (
+                await session.execute(
+                    select(
+                        func.count(QueryLog.id),
+                        func.count(QueryLog.id).filter(QueryLog.outcome == "answered"),
+                        func.count(QueryLog.id).filter(QueryLog.outcome == "refused"),
+                        func.count(QueryLog.id).filter(QueryLog.outcome == "cached"),
+                        func.count(QueryLog.id).filter(QueryLog.outcome == "blocked"),
+                        func.count(QueryLog.id).filter(QueryLog.outcome == "generation_disabled"),
+                        func.count(QueryLog.id).filter(QueryLog.outcome == "unavailable"),
+                        func.count(QueryLog.id).filter(QueryLog.outcome.is_(None)),
+                        func.count(QueryLog.id).filter(QueryLog.fallback_used.is_(True)),
+                        func.coalesce(func.sum(QueryLog.input_tokens), 0),
+                        func.coalesce(func.sum(QueryLog.output_tokens), 0),
+                    ).where(*window)
+                )
+            ).one()
+            totals_values = list(row)
+            percentile_row = (
+                await session.execute(
+                    select(
+                        func.percentile_cont(0.5).within_group(QueryLog.latency_ms),
+                        func.percentile_cont(0.95).within_group(QueryLog.latency_ms),
+                    ).where(*window, QueryLog.latency_ms.is_not(None))
+                )
+            ).one()
+            recent = (
+                (
+                    await session.execute(
+                        select(QueryLog)
+                        .where(*window)
+                        .order_by(QueryLog.created_at.desc())
+                        .limit(limit)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+        return {
+            "since": since.isoformat(),
+            "until": until.isoformat(),
+            "totals": {
+                "query_count": int(totals_values[0] or 0),
+                "answered": int(totals_values[1] or 0),
+                "refused": int(totals_values[2] or 0),
+                "cached": int(totals_values[3] or 0),
+                "blocked": int(totals_values[4] or 0),
+                "generation_disabled": int(totals_values[5] or 0),
+                "unavailable": int(totals_values[6] or 0),
+                "unknown": int(totals_values[7] or 0),
+                "fallback_count": int(totals_values[8] or 0),
+                "input_tokens": int(totals_values[9] or 0),
+                "output_tokens": int(totals_values[10] or 0),
+                "p50_latency_ms": int(percentile_row[0] or 0),
+                "p95_latency_ms": int(percentile_row[1] or 0),
+                "estimated_cost_usd": None,
+                "cost_note": "Provider price schedule is not configured.",
+            },
+            "recent": [
+                {
+                    "created_at": item.created_at.isoformat() if item.created_at else None,
+                    "outcome": item.outcome or "unknown",
+                    "question_head": item.question[:80],
+                    "latency_ms": item.latency_ms,
+                    "input_tokens": item.input_tokens,
+                    "output_tokens": item.output_tokens,
+                    "model": item.model,
+                    "fallback_used": bool(item.fallback_used),
+                    "request_id": item.request_id,
+                    "feedback": item.feedback,
+                }
+                for item in recent
+            ],
+        }
+
     async def list_web_identities(self, tenant_id: UUID) -> list[dict[str, object]]:
         async with self._database.tenant_session(tenant_id) as session:
             rows = (

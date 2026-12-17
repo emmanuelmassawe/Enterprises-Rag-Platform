@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.exc import IntegrityError
 
 from rag.api.dependencies import require_scope
+from rag.core.config import Settings
 from rag.core.errors import ProblemException
 from rag.domain.auth import Principal, Scope
 from rag.domain.ports.web import WebRepository
@@ -283,13 +284,8 @@ async def submit_feedback(
     return {"request_id": body.request_id, "status": status}
 
 
-@router.get("/admin/usage")
-async def get_usage(
-    request: Request,
-    principal: Annotated[Principal, Depends(require_scope(Scope.ADMIN))],
-    since: datetime | None = None,
-    until: datetime | None = None,
-) -> dict[str, object]:
+def _window(since: datetime | None, until: datetime | None) -> tuple[datetime, datetime]:
+    """Validate a UTC reporting window; defaults to the last 30 days."""
     now = datetime.now(UTC)
     end = until or now
     start = since or end - timedelta(days=30)
@@ -306,23 +302,60 @@ async def get_usage(
         raise ProblemException(
             422, "validation_failed", "Validation failed", "The range cannot exceed one year."
         )
+    return start, end
+
+
+def _estimated_cost(settings: Settings, input_tokens: int, output_tokens: int) -> tuple[float, str]:
+    input_price = settings.provider_input_price_per_million
+    output_price = settings.provider_output_price_per_million
+    cost = (input_tokens * input_price + output_tokens * output_price) / 1_000_000
+    note = (
+        f"Estimated at ${input_price:g} input / ${output_price:g} output per 1M tokens "
+        "for the Gemini Flash schedule."
+    )
+    return round(cost, 6), note
+
+
+def _with_cost(settings: Settings, totals: dict[str, object]) -> dict[str, object]:
+    raw_input = totals.get("input_tokens")
+    raw_output = totals.get("output_tokens")
+    cost, note = _estimated_cost(
+        settings,
+        raw_input if isinstance(raw_input, int) else 0,
+        raw_output if isinstance(raw_output, int) else 0,
+    )
+    totals["estimated_cost_usd"] = cost
+    totals["cost_note"] = note
+    return totals
+
+
+@router.get("/admin/usage")
+async def get_usage(
+    request: Request,
+    principal: Annotated[Principal, Depends(require_scope(Scope.ADMIN))],
+    since: datetime | None = None,
+    until: datetime | None = None,
+) -> dict[str, object]:
+    start, end = _window(since, until)
     result = await _repo(request).usage(principal.tenant_id, start, end)
     if result.get("estimated_cost_usd") is None:
-        settings = request.app.state.settings
-        raw_input = result.get("input_tokens")
-        raw_output = result.get("output_tokens")
-        input_tokens = raw_input if isinstance(raw_input, int) else 0
-        output_tokens = raw_output if isinstance(raw_output, int) else 0
-        cost = (
-            input_tokens * settings.provider_input_price_per_million
-            + output_tokens * settings.provider_output_price_per_million
-        ) / 1_000_000
-        result["estimated_cost_usd"] = round(cost, 6)
-        result["cost_note"] = (
-            f"Estimated at ${settings.provider_input_price_per_million:g} input / "
-            f"${settings.provider_output_price_per_million:g} output per 1M tokens "
-            "for the Gemini Flash schedule."
-        )
+        _with_cost(request.app.state.settings, result)
+    return result
+
+
+@router.get("/admin/observability")
+async def get_observability(
+    request: Request,
+    principal: Annotated[Principal, Depends(require_scope(Scope.ADMIN))],
+    since: datetime | None = None,
+    until: datetime | None = None,
+) -> dict[str, object]:
+    """Aggregates plus the latest recorded runs for the tenant's LLM workload."""
+    start, end = _window(since, until)
+    result = await _repo(request).observability(principal.tenant_id, start, end, 50)
+    totals = result.get("totals")
+    if isinstance(totals, dict):
+        _with_cost(request.app.state.settings, totals)
     return result
 
 

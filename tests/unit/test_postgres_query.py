@@ -91,11 +91,26 @@ async def test_cache_revalidation_query_and_audit_bind_to_tenant_and_key() -> No
     repository = PostgresQueryRepository(database, 2)  # type: ignore[arg-type]
 
     rows = await repository.get_eligible_chunks(tenant_id, [collection_id], [chunk.id])
-    await repository.record_query(tenant_id, key_id, "req-1", "question", [str(chunk.id)], 12, 3, 4)
+    await repository.record_query(
+        tenant_id,
+        key_id,
+        "req-1",
+        "question",
+        [str(chunk.id)],
+        12,
+        3,
+        4,
+        outcome="unavailable",
+        model="gemini-3.8-flash",
+        fallback_used=True,
+    )
 
     assert rows[0].filename == "guide.pdf"
     assert isinstance(session.added[0], QueryLog)
     assert session.added[0].request_id == "req-1"
+    assert session.added[0].outcome == "unavailable"
+    assert session.added[0].model == "gemini-3.8-flash"
+    assert session.added[0].fallback_used is True
     assert database.context[-1] == (tenant_id, key_id)
 
 

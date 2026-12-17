@@ -67,6 +67,7 @@ class LangSmithTracer(LLMTracer):
                 "outcome",
                 "tenant_ref",
                 "finish_reason",
+                "fallback",
                 "cost_estimate_available",
                 "retrieved_chunks",
                 "collection_refs",
@@ -156,6 +157,7 @@ class LangSmithTracer(LLMTracer):
                         "input_tokens": metadata["input_tokens"],
                         "output_tokens": metadata["output_tokens"],
                         "finish_reason": metadata["finish_reason"],
+                        "fallback": bool(metadata.get("fallback", False)),
                         "duration_ms": metadata["duration_ms"],
                         "cost_estimate_available": metadata["cost_estimate_available"],
                     }

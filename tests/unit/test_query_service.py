@@ -29,6 +29,8 @@ class _Generator:
         self.user_content = ""
         self.system_instruction = ""
         self.claim_text = "The policy allows leave."
+        self.model: str | None = None
+        self.fallback_used = False
 
     async def generate(self, system_instruction: str, user_content: str) -> GenerationResult:
         self.user_content = user_content
@@ -38,6 +40,8 @@ class _Generator:
             refusal_code=None,
             input_tokens=25,
             output_tokens=8,
+            model=self.model,
+            fallback_used=self.fallback_used,
         )
 
     async def close(self) -> None:
@@ -48,6 +52,7 @@ class _Repository:
     def __init__(self, chunk: RetrievedChunk) -> None:
         self.chunk = chunk
         self.logged: list[tuple[object, ...]] = []
+        self.logged_kwargs: list[dict[str, object]] = []
         self.empty = False
         self.ineligible = False
         self.record_failure = False
@@ -63,10 +68,37 @@ class _Repository:
     ) -> list[RetrievedChunk]:
         return [self.chunk] if not self.ineligible and self.chunk.id in ids else []
 
-    async def record_query(self, *args: object) -> None:
+    async def record_query(self, *args: object, **kwargs: object) -> None:
         if self.record_failure:
             raise OSError("audit store unavailable")
         self.logged.append(args)
+        self.logged_kwargs.append(kwargs)
+
+
+class _Tracer:
+    def __init__(self) -> None:
+        self.runs: list[dict[str, object]] = []
+
+    def record_run(self, metadata: dict[str, str | int | float | bool]) -> None:
+        self.runs.append(dict(metadata))
+
+    async def close(self) -> None:
+        return None
+
+
+class _FailingGenerator:
+    def __init__(self, fallback_attempted: bool) -> None:
+        self._fallback_attempted = fallback_attempted
+
+    async def generate(self, system_instruction: str, user_content: str) -> GenerationResult:
+        from rag.adapters.generation.gemini import GenerationProviderUnavailable
+
+        raise GenerationProviderUnavailable(
+            "generation provider unavailable", fallback_attempted=self._fallback_attempted
+        )
+
+    async def close(self) -> None:
+        return None
 
 
 class _Cache:
@@ -88,7 +120,7 @@ class _Cache:
         self.value = None
 
 
-def _service(*, cache: _Cache | None = None, cited: bool = True):
+def _service(*, cache: _Cache | None = None, cited: bool = True, tracer: _Tracer | None = None):
     chunk = RetrievedChunk(uuid4(), uuid4(), "guide.pdf", 4, "Leave", "Annual leave is available.")
     generator = _Generator(cited)
     generator.chunk_id = str(chunk.id)
@@ -106,6 +138,7 @@ def _service(*, cache: _Cache | None = None, cited: bool = True):
         context_token_budget=200,
         max_output_tokens=200,
         cache_ttl_seconds=60,
+        tracer=tracer,
     )
     return service, repository, generator, chunk
 
@@ -385,3 +418,107 @@ async def test_canary_and_secret_output_are_blocked() -> None:
     )
     assert leaked.refusal is not None
     assert leaked.refusal["code"] == "output_scan_blocked"
+
+
+@pytest.mark.asyncio
+async def test_retrieval_failure_is_audited_and_traced_as_unavailable() -> None:
+    from rag.domain.ports.query import QueryUnavailable
+
+    tracer = _Tracer()
+    chunk = RetrievedChunk(uuid4(), uuid4(), "a.pdf", None, None, "A")
+    repository = _Repository(chunk)
+    service = QueryService(
+        repository,
+        _Embeddings([[0.1]]),
+        _Generator(),
+        None,
+        HeuristicInjectionDetector(),
+        embedding_model="embed",
+        embedding_dimensions=2,
+        generation_model="gen",
+        minimum_similarity=0.2,
+        context_token_budget=50,
+        max_output_tokens=100,
+        cache_ttl_seconds=20,
+        tracer=tracer,
+    )
+    with pytest.raises(QueryUnavailable, match="retrieval_unavailable"):
+        await service.answer(
+            tenant_id=uuid4(),
+            key_id=uuid4(),
+            request_id="req-outage",
+            question="leave?",
+            collection_ids=[uuid4()],
+            top_k=2,
+            filters={},
+        )
+    assert repository.logged_kwargs
+    assert repository.logged_kwargs[-1]["outcome"] == "unavailable"
+    assert tracer.runs
+    assert tracer.runs[-1]["outcome"] == "unavailable"
+
+
+@pytest.mark.asyncio
+async def test_generation_failure_carries_fallback_flag_into_audit_and_trace() -> None:
+    from rag.domain.ports.query import QueryUnavailable
+
+    tracer = _Tracer()
+    chunk = RetrievedChunk(uuid4(), uuid4(), "a.pdf", None, None, "A")
+    repository = _Repository(chunk)
+    service = QueryService(
+        repository,
+        _Embeddings(),
+        _FailingGenerator(fallback_attempted=True),
+        None,
+        HeuristicInjectionDetector(),
+        embedding_model="embed",
+        embedding_dimensions=2,
+        generation_model="gen",
+        minimum_similarity=0.2,
+        context_token_budget=50,
+        max_output_tokens=100,
+        cache_ttl_seconds=20,
+        tracer=tracer,
+    )
+    with pytest.raises(QueryUnavailable, match="generation_unavailable"):
+        await service.answer(
+            tenant_id=uuid4(),
+            key_id=uuid4(),
+            request_id="req-gen-outage",
+            question="leave?",
+            collection_ids=[uuid4()],
+            top_k=2,
+            filters={},
+        )
+    assert repository.logged_kwargs
+    last = repository.logged_kwargs[-1]
+    assert last["outcome"] == "unavailable"
+    assert last["model"] == "gen"
+    assert last["fallback_used"] is True
+    assert tracer.runs[-1]["fallback"] is True
+    assert tracer.runs[-1]["model"] == "gen"
+
+
+@pytest.mark.asyncio
+async def test_success_records_actual_model_and_fallback_in_audit_and_trace() -> None:
+    tracer = _Tracer()
+    service, repository, generator, _ = _service(tracer=tracer)
+    generator.model = "gemini-3.8-flash"
+    generator.fallback_used = True
+    await service.answer(
+        tenant_id=uuid4(),
+        key_id=uuid4(),
+        request_id="req-fallback-ok",
+        question="leave policy?",
+        collection_ids=[uuid4()],
+        top_k=5,
+        filters={},
+    )
+    assert repository.logged_kwargs
+    last = repository.logged_kwargs[-1]
+    assert last["outcome"] == "answered"
+    assert last["model"] == "gemini-3.8-flash"
+    assert last["fallback_used"] is True
+    assert tracer.runs[-1]["model"] == "gemini-3.8-flash"
+    assert tracer.runs[-1]["fallback"] is True
+    assert tracer.runs[-1]["outcome"] == "answered"
