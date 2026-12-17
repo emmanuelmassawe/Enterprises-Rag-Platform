@@ -8,13 +8,23 @@ from typing import Literal
 import structlog
 from google import genai
 from google.genai import errors, types
+from prometheus_client import Counter
 from pydantic import BaseModel, ValidationError
 
 from rag.domain.ports.query import GeneratedClaim, GenerationResult
 
+GENERATION_FALLBACKS = Counter(
+    "rag_generation_fallback_total",
+    "Generation requests that retried on the fallback model",
+)
+
 
 class GenerationProviderUnavailable(RuntimeError):
     """Provider, safety filter, or structured response failed safely."""
+
+    def __init__(self, message: str, *, fallback_attempted: bool = False) -> None:
+        super().__init__(message)
+        self.fallback_attempted = fallback_attempted
 
 
 class _Claim(BaseModel):
@@ -56,6 +66,8 @@ class GeminiAnswerGenerator:
         )
 
     async def generate(self, system_instruction: str, user_content: str) -> GenerationResult:
+        model_used = self.model
+        fallback_used = False
         try:
             response = await self._invoke(self.model, system_instruction, user_content)
         except errors.ServerError as exc:
@@ -65,6 +77,9 @@ class GeminiAnswerGenerator:
             if self._fallback_model is None:
                 self._log_failure(self.model)
                 raise GenerationProviderUnavailable("generation provider unavailable") from exc
+            GENERATION_FALLBACKS.inc()
+            fallback_used = True
+            model_used = self._fallback_model
             structlog.get_logger("generation").warning(
                 "generation_primary_failed_trying_fallback",
                 model=self.model,
@@ -77,17 +92,21 @@ class GeminiAnswerGenerator:
             except Exception as fallback_exc:
                 self._log_failure(self._fallback_model)
                 raise GenerationProviderUnavailable(
-                    "generation provider unavailable"
+                    "generation provider unavailable", fallback_attempted=True
                 ) from fallback_exc
         except Exception as exc:
             self._log_failure(self.model)
             raise GenerationProviderUnavailable("generation provider unavailable") from exc
         if not response.text:
-            raise GenerationProviderUnavailable("generation returned no structured response")
+            raise GenerationProviderUnavailable(
+                "generation returned no structured response", fallback_attempted=fallback_used
+            )
         try:
             parsed = _StructuredAnswer.model_validate_json(response.text)
         except ValidationError as exc:
-            raise GenerationProviderUnavailable("generation response did not match schema") from exc
+            raise GenerationProviderUnavailable(
+                "generation response did not match schema", fallback_attempted=fallback_used
+            ) from exc
         usage = response.usage_metadata
         candidates = getattr(response, "candidates", None) or []
         candidate = candidates[0] if candidates else None
@@ -106,6 +125,8 @@ class GeminiAnswerGenerator:
             if usage and usage.candidates_token_count
             else 0,
             finish_reason=finish_reason,
+            model=model_used,
+            fallback_used=fallback_used,
         )
 
     async def _invoke(

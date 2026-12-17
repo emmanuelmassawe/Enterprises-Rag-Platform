@@ -106,3 +106,25 @@ def test_langsmith_sampling_can_disable_external_trace_export(monkeypatch: Any) 
     tracer = langsmith.LangSmithTracer("synthetic-test-key", "rag-test", sample_rate=0.25)
     tracer.record_run({"request_id": "req-sampled-out"})
     assert tracer._queue.empty()
+
+
+def test_record_run_keeps_fallback_and_drops_unlisted_keys(monkeypatch: Any) -> None:
+    client = _FakeClient()
+
+    def create_client(**kwargs: Any) -> _FakeClient:
+        return client
+
+    monkeypatch.setattr(langsmith, "Client", create_client)
+    tracer = langsmith.LangSmithTracer("synthetic-test-key", "rag-test")
+    tracer.record_run(
+        {
+            "request_id": "req-1",
+            "fallback": True,
+            "model": "gemini-3.8-flash",
+            "secret_question": "must not leak",
+        }
+    )
+    queued = tracer._queue.get_nowait()
+    assert queued["fallback"] is True
+    assert queued["model"] == "gemini-3.8-flash"
+    assert "secret_question" not in queued

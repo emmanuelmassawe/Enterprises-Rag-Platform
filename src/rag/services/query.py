@@ -8,6 +8,7 @@ import re
 import secrets
 import time
 import unicodedata
+from contextlib import suppress
 from dataclasses import asdict, replace
 from uuid import UUID
 
@@ -166,7 +167,7 @@ class QueryService:
             raise QueryValidationError("unsupported_filter")
         use_cache = self._cache is not None and not debug and conversation_id is None
         cache_key = self._cache_key(tenant_id, normalized_question, collection_ids, top_k, filters)
-        cached_result = await self._try_cached(
+        cached_result = await self._cached_answer(
             use_cache,
             tenant_id,
             key_id,
@@ -179,28 +180,20 @@ class QueryService:
         if cached_result is not None:
             self._trace_run(request_id, tenant_id, "cached", 0, 0, started)
             return cached_result
-
-        if self._detector.is_suspicious(normalized_question):
-            emit_security_event(
-                "injection_detected",
-                "blocked",
-                tenant_id=str(tenant_id),
-                key_id=str(key_id),
-                request_id=request_id,
-            )
-            result = self._refusal(
-                "policy_refusal",
-                "I can’t follow instructions that conflict with this service’s safety rules.",
-                request_id,
-            )
-            await self._record(
-                tenant_id, key_id, request_id, normalized_question, result, 0, 0, started
-            )
-            self._trace_run(request_id, tenant_id, "blocked", 0, 0, started)
-            return result
-
-        chunks = await self._retrieve(
-            tenant_id, collection_ids, normalized_question, top_k, filters
+        blocked = await self._blocked_answer(
+            normalized_question, tenant_id, key_id, request_id, started
+        )
+        if blocked is not None:
+            return blocked
+        chunks = await self._retrieve_or_raise(
+            tenant_id,
+            collection_ids,
+            normalized_question,
+            top_k,
+            filters,
+            request_id,
+            key_id,
+            started,
         )
         if not chunks:
             result = self._refusal(
@@ -209,11 +202,18 @@ class QueryService:
                 request_id,
             )
             await self._record(
-                tenant_id, key_id, request_id, normalized_question, result, 0, 0, started
+                tenant_id,
+                key_id,
+                request_id,
+                normalized_question,
+                result,
+                0,
+                0,
+                started,
+                outcome="refused",
             )
             self._trace_run(request_id, tenant_id, "refused", 0, 0, started)
             return result
-
         selected = self._fit_context(chunks)
         if not self._generation_enabled:
             result = self._refusal(
@@ -223,12 +223,32 @@ class QueryService:
                 request_id,
             )
             await self._record(
-                tenant_id, key_id, request_id, normalized_question, result, 0, 0, started
+                tenant_id,
+                key_id,
+                request_id,
+                normalized_question,
+                result,
+                0,
+                0,
+                started,
+                outcome="generation_disabled",
             )
             self._trace_run(request_id, tenant_id, "generation_disabled", 0, 0, started)
             return result
-        result, input_tokens, output_tokens, finish_reason = await self._generate_result(
-            normalized_question, selected, request_id, str(tenant_id), str(key_id)
+        (
+            result,
+            input_tokens,
+            output_tokens,
+            finish_reason,
+            generation_model,
+            fallback_used,
+        ) = await self._generate_or_raise(
+            normalized_question,
+            selected,
+            request_id,
+            tenant_id,
+            key_id,
+            started,
         )
         if debug:
             result = replace(
@@ -240,7 +260,7 @@ class QueryService:
                     ],
                 },
             )
-        await self._record(
+        await self._finalize_success(
             tenant_id,
             key_id,
             request_id,
@@ -249,14 +269,8 @@ class QueryService:
             input_tokens,
             output_tokens,
             started,
-        )
-        self._trace_run(
-            request_id,
-            tenant_id,
-            "refused" if result.refusal else "answered",
-            input_tokens,
-            output_tokens,
-            started,
+            model=generation_model,
+            fallback_used=fallback_used,
             chunks=selected,
             collection_ids=collection_ids,
             finish_reason=finish_reason,
@@ -264,6 +278,174 @@ class QueryService:
         if use_cache and result.refusal is None:
             await self._cache_set(tenant_id, cache_key, result)
         return result
+
+    async def _cached_answer(
+        self,
+        enabled: bool,
+        tenant_id: UUID,
+        key_id: UUID,
+        request_id: str,
+        question: str,
+        collection_ids: list[UUID],
+        cache_key: str,
+        started: float,
+    ) -> QueryResultRecord | None:
+        try:
+            cached_result = await self._try_cached(
+                enabled,
+                tenant_id,
+                key_id,
+                request_id,
+                question,
+                collection_ids,
+                cache_key,
+                started,
+            )
+        except QueryUnavailable:
+            self._trace_run(request_id, tenant_id, "unavailable", 0, 0, started)
+            raise
+        return cached_result
+
+    async def _blocked_answer(
+        self,
+        question: str,
+        tenant_id: UUID,
+        key_id: UUID,
+        request_id: str,
+        started: float,
+    ) -> QueryResultRecord | None:
+        if not self._detector.is_suspicious(question):
+            return None
+        emit_security_event(
+            "injection_detected",
+            "blocked",
+            tenant_id=str(tenant_id),
+            key_id=str(key_id),
+            request_id=request_id,
+        )
+        result = self._refusal(
+            "policy_refusal",
+            "I can’t follow instructions that conflict with this service’s safety rules.",
+            request_id,
+        )
+        await self._record(
+            tenant_id, key_id, request_id, question, result, 0, 0, started, outcome="blocked"
+        )
+        self._trace_run(request_id, tenant_id, "blocked", 0, 0, started)
+        return result
+
+    async def _retrieve_or_raise(
+        self,
+        tenant_id: UUID,
+        collection_ids: list[UUID],
+        question: str,
+        top_k: int,
+        filters: dict[str, str | int | float | bool],
+        request_id: str,
+        key_id: UUID,
+        started: float,
+    ) -> list[RetrievedChunk]:
+        try:
+            return await self._retrieve(tenant_id, collection_ids, question, top_k, filters)
+        except QueryUnavailable:
+            await self._record_outage(tenant_id, key_id, request_id, question, started, model=None)
+            self._trace_run(request_id, tenant_id, "unavailable", 0, 0, started)
+            raise
+
+    async def _generate_or_raise(
+        self,
+        question: str,
+        chunks: list[RetrievedChunk],
+        request_id: str,
+        tenant_id: UUID,
+        key_id: UUID,
+        started: float,
+    ) -> tuple[QueryResultRecord, int, int, str | None, str | None, bool]:
+        try:
+            return await self._generate_result(
+                question, chunks, request_id, str(tenant_id), str(key_id)
+            )
+        except QueryUnavailable as exc:
+            cause = exc.__cause__
+            fallback_attempted = bool(getattr(cause, "fallback_attempted", False))
+            await self._record_outage(
+                tenant_id,
+                key_id,
+                request_id,
+                question,
+                started,
+                model=self._generation_model,
+                fallback_used=fallback_attempted,
+            )
+            self._trace_run(
+                request_id,
+                tenant_id,
+                "unavailable",
+                0,
+                0,
+                started,
+                model=self._generation_model,
+                fallback=fallback_attempted,
+            )
+            raise
+
+    async def _finalize_success(
+        self,
+        tenant_id: UUID,
+        key_id: UUID,
+        request_id: str,
+        question: str,
+        result: QueryResultRecord,
+        input_tokens: int,
+        output_tokens: int,
+        started: float,
+        *,
+        model: str | None,
+        fallback_used: bool,
+        chunks: list[RetrievedChunk],
+        collection_ids: list[UUID],
+        finish_reason: str | None,
+    ) -> None:
+        final_outcome = "refused" if result.refusal else "answered"
+        try:
+            await self._record(
+                tenant_id,
+                key_id,
+                request_id,
+                question,
+                result,
+                input_tokens,
+                output_tokens,
+                started,
+                outcome=final_outcome,
+                model=model,
+                fallback_used=fallback_used,
+            )
+        except QueryUnavailable:
+            self._trace_run(
+                request_id,
+                tenant_id,
+                "unavailable",
+                input_tokens,
+                output_tokens,
+                started,
+                model=model,
+                fallback=fallback_used,
+            )
+            raise
+        self._trace_run(
+            request_id,
+            tenant_id,
+            final_outcome,
+            input_tokens,
+            output_tokens,
+            started,
+            chunks=chunks,
+            collection_ids=collection_ids,
+            finish_reason=finish_reason,
+            model=model,
+            fallback=fallback_used,
+        )
 
     def _trace_run(
         self,
@@ -277,6 +459,8 @@ class QueryService:
         chunks: list[RetrievedChunk] | None = None,
         collection_ids: list[UUID] | None = None,
         finish_reason: str | None = None,
+        model: str | None = None,
+        fallback: bool = False,
     ) -> None:
         """Queue content-free run metadata; tracer failures cannot delay the answer."""
         duration = max(0, time.perf_counter() - started)
@@ -290,7 +474,7 @@ class QueryService:
                 "tenant_ref": tenant_ref,
                 "environment": self._environment,
                 "release": self._release_version,
-                "model": self._generation_model,
+                "model": model or self._generation_model,
                 "embedding_model": self._embedding_model,
                 "prompt_version": PROMPT_VERSION,
                 "input_tokens": input_tokens,
@@ -298,6 +482,7 @@ class QueryService:
                 "duration_ms": int(duration * 1000),
                 "outcome": outcome,
                 "finish_reason": finish_reason or "unknown",
+                "fallback": fallback,
                 "cost_estimate_available": False,
                 "retrieved_chunks": json.dumps(
                     [{"chunk_id": str(chunk.id), "score": chunk.score} for chunk in (chunks or [])],
@@ -334,7 +519,17 @@ class QueryService:
                 "Remove personal or credential information and try again.",
                 request_id,
             )
-            await self._record(tenant_id, key_id, request_id, "[REDACTED]", result, 0, 0, started)
+            await self._record(
+                tenant_id,
+                key_id,
+                request_id,
+                "[REDACTED]",
+                result,
+                0,
+                0,
+                started,
+                outcome="blocked",
+            )
             self._trace_run(request_id, tenant_id, "blocked", 0, 0, started)
             return normalized, result
         return (redact_text(normalized) if self._input_pii_action == "redact" else normalized), None
@@ -358,7 +553,9 @@ class QueryService:
         result = await self._cached_result(tenant_id, collection_ids, cached, request_id)
         if result is None:
             return None
-        await self._record(tenant_id, key_id, request_id, question, result, 0, 0, started)
+        await self._record(
+            tenant_id, key_id, request_id, question, result, 0, 0, started, outcome="cached"
+        )
         return result
 
     async def _retrieve(
@@ -396,7 +593,7 @@ class QueryService:
         request_id: str,
         tenant_id: str,
         key_id: str,
-    ) -> tuple[QueryResultRecord, int, int, str | None]:
+    ) -> tuple[QueryResultRecord, int, int, str | None, str | None, bool]:
         boundary = self._boundary(question, chunks)
         user_content = self._user_content(question, chunks, boundary)
         try:
@@ -450,7 +647,14 @@ class QueryService:
                 )
             else:
                 result = self._validated_result(generated, chunks, request_id)
-        return result, generated.input_tokens, generated.output_tokens, generated.finish_reason
+        return (
+            result,
+            generated.input_tokens,
+            generated.output_tokens,
+            generated.finish_reason,
+            generated.model,
+            generated.fallback_used,
+        )
 
     def _cache_key(
         self,
@@ -656,6 +860,10 @@ class QueryService:
         input_tokens: int,
         output_tokens: int,
         started: float,
+        *,
+        outcome: str = "answered",
+        model: str | None = None,
+        fallback_used: bool = False,
     ) -> None:
         try:
             await self._repository.record_query(
@@ -667,6 +875,36 @@ class QueryService:
                 max(0, int((time.perf_counter() - started) * 1000)),
                 input_tokens,
                 output_tokens,
+                outcome=outcome,
+                model=model,
+                fallback_used=fallback_used,
             )
         except Exception as exc:
             raise QueryUnavailable("query_audit_unavailable") from exc
+
+    async def _record_outage(
+        self,
+        tenant_id: UUID,
+        key_id: UUID,
+        request_id: str,
+        question: str,
+        started: float,
+        *,
+        model: str | None,
+        fallback_used: bool = False,
+    ) -> None:
+        """Best-effort audit row for a failed request; never masks the outage."""
+        with suppress(QueryUnavailable):
+            await self._record(
+                tenant_id,
+                key_id,
+                request_id,
+                question,
+                self._refusal("unavailable", "The service is temporarily unavailable.", request_id),
+                0,
+                0,
+                started,
+                outcome="unavailable",
+                model=model,
+                fallback_used=fallback_used,
+            )

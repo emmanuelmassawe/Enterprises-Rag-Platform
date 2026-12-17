@@ -39,6 +39,8 @@ class GenerationResult:
     input_tokens: int
     output_tokens: int
     finish_reason: str | None = None
+    model: str | None = None
+    fallback_used: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,6 +101,10 @@ class QueryRepository(Protocol):
         latency_ms: int,
         input_tokens: int,
         output_tokens: int,
+        *,
+        outcome: str = "answered",
+        model: str | None = None,
+        fallback_used: bool = False,
     ) -> None: ...
 
 
