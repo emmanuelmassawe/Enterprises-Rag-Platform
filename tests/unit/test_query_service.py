@@ -526,6 +526,8 @@ async def test_success_records_actual_model_and_fallback_in_audit_and_trace() ->
     assert trace["cost_usd"] == round((25 * 0.75 + 8 * 3.75) / 1_000_000, 6)
     assert trace["input_pii_action"] == "flag"
     assert "refusal_code" not in trace
+    assert trace["question"] == "leave policy?"
+    assert trace["answer"] == "The policy allows leave."
     for stage_key in ("guardrails_ms", "retrieval_ms", "generation_ms", "citation_ms"):
         assert isinstance(trace[stage_key], int)
         assert trace[stage_key] >= 0
@@ -550,6 +552,8 @@ async def test_blocked_trace_carries_guardrails_timing_and_reason() -> None:
     assert trace["outcome"] == "blocked"
     assert trace["refusal_code"] == "sensitive_input_blocked"
     assert trace["cost_usd"] == 0.0
+    assert trace["question"] == "[REDACTED]"
+    assert trace["answer"] == "Remove personal or credential information and try again."
     assert isinstance(trace["guardrails_ms"], int)
     assert "retrieval_ms" not in trace
     assert "generation_ms" not in trace

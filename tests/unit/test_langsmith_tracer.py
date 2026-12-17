@@ -32,8 +32,8 @@ def test_langsmith_export_uses_empty_content_and_nested_allowlisted_metadata(
 
     monkeypatch.setattr(langsmith, "Client", create_client)
     tracer = langsmith.LangSmithTracer("synthetic-test-key", "rag-test")
-    assert client.options["hide_inputs"] is True
-    assert client.options["hide_outputs"] is True
+    assert client.options["hide_inputs"] is False
+    assert client.options["hide_outputs"] is False
     assert client.options["timeout_ms"] == 1_000
 
     metadata = {
@@ -59,6 +59,7 @@ def test_langsmith_export_uses_empty_content_and_nested_allowlisted_metadata(
         "collection_refs": "a" * 16,
         "release": "test-release",
         "question": "private question text",
+        "answer": "The policy allows leave.",
         "secret": "do-not-export",
     }
     tracer._export(metadata)
@@ -66,7 +67,9 @@ def test_langsmith_export_uses_empty_content_and_nested_allowlisted_metadata(
     assert len(client.runs) == 5
     root = client.runs[0]
     assert root["name"] == "rag.query"
-    assert root["inputs"] == root["outputs"] == {}
+    assert root["inputs"] == {"question": "private question text"}
+    assert root["outputs"] == {"answer": "The policy allows leave."}
+    assert "private question text" not in str(root["extra"])
     root_metadata = root["extra"]["metadata"]
     assert root_metadata["request_id"] == "req-test"
     assert root_metadata["trace_id"] == metadata["trace_id"]
@@ -81,7 +84,11 @@ def test_langsmith_export_uses_empty_content_and_nested_allowlisted_metadata(
     assert isinstance(root_id, UUID)
     for child in client.runs[1:]:
         assert child["parent_run_id"] == root_id
-        assert child["inputs"] == child["outputs"] == {}
+        if child["name"] == "rag.generation":
+            assert child["inputs"] == {"question": "private question text"}
+            assert child["outputs"] == {"answer": "The policy allows leave."}
+        else:
+            assert child["inputs"] == child["outputs"] == {}
         serialized = str(child["extra"])
         assert "private question text" not in serialized
         assert "do-not-export" not in serialized
@@ -182,9 +189,11 @@ def test_langsmith_request_queue_drops_unapproved_fields(monkeypatch: Any) -> No
 
     monkeypatch.setattr(langsmith, "Client", create_client)
     tracer = langsmith.LangSmithTracer("synthetic-test-key", "rag-test")
-    tracer.record_run({"request_id": "req-safe", "question": "raw content"})
+    tracer.record_run(
+        {"request_id": "req-safe", "question": "raw content", "internal_note": "drop me"}
+    )
     queued = tracer._queue.get_nowait()
-    assert queued == {"request_id": "req-safe"}
+    assert queued == {"request_id": "req-safe", "question": "raw content"}
 
 
 def test_langsmith_sampling_can_disable_external_trace_export(monkeypatch: Any) -> None:
