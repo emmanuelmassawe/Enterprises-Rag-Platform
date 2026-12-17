@@ -55,6 +55,11 @@ class User(TenantRow, Base):
     email: Mapped[str] = mapped_column(String(320), nullable=False)
     identity_subject: Mapped[str | None] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Web sign-in identity: the proxy forwards this key on the user's behalf,
+    # so it is stored in the clear (tenant RLS protects the row).
+    role: Mapped[str | None] = mapped_column(String(16))
+    api_key: Mapped[str | None] = mapped_column(Text)
+    api_key_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True))
 
 
 class ApiKey(TenantRow, Base):

@@ -306,7 +306,24 @@ async def get_usage(
         raise ProblemException(
             422, "validation_failed", "Validation failed", "The range cannot exceed one year."
         )
-    return await _repo(request).usage(principal.tenant_id, start, end)
+    result = await _repo(request).usage(principal.tenant_id, start, end)
+    if result.get("estimated_cost_usd") is None:
+        settings = request.app.state.settings
+        raw_input = result.get("input_tokens")
+        raw_output = result.get("output_tokens")
+        input_tokens = raw_input if isinstance(raw_input, int) else 0
+        output_tokens = raw_output if isinstance(raw_output, int) else 0
+        cost = (
+            input_tokens * settings.provider_input_price_per_million
+            + output_tokens * settings.provider_output_price_per_million
+        ) / 1_000_000
+        result["estimated_cost_usd"] = round(cost, 6)
+        result["cost_note"] = (
+            f"Estimated at ${settings.provider_input_price_per_million:g} input / "
+            f"${settings.provider_output_price_per_million:g} output per 1M tokens "
+            "for the Gemini Flash schedule."
+        )
+    return result
 
 
 @router.get("/admin/status")

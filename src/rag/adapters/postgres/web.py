@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import delete, func, select
 
-from rag.adapters.postgres.models import Collection, Conversation, Message, QueryLog
+from rag.adapters.postgres.models import Collection, Conversation, Message, QueryLog, User
 from rag.db.session import Database
 from rag.domain.ports.web import WebRepository
 
@@ -40,6 +40,17 @@ def _message(row: Message) -> dict[str, object]:
         "citations": row.citations,
         "request_id": row.request_id,
         "created_at": row.created_at.isoformat(),
+    }
+
+
+def _identity(row: User) -> dict[str, object]:
+    return {
+        "id": str(row.id),
+        "email": row.email,
+        "role": row.role,
+        "api_key": row.api_key,
+        "api_key_id": str(row.api_key_id) if row.api_key_id else None,
+        "created_at": row.created_at.isoformat() if row.created_at else None,
     }
 
 
@@ -316,3 +327,52 @@ class PostgresWebRepository(WebRepository):
             "estimated_cost_usd": None,
             "cost_note": "Provider price schedule is not configured.",
         }
+
+    async def list_web_identities(self, tenant_id: UUID) -> list[dict[str, object]]:
+        async with self._database.tenant_session(tenant_id) as session:
+            rows = (
+                await session.scalars(
+                    select(User)
+                    .where(User.tenant_id == tenant_id, User.role.is_not(None))
+                    .order_by(User.created_at)
+                )
+            ).all()
+        return [_identity(row) for row in rows]
+
+    async def get_web_identity(self, tenant_id: UUID, email: str) -> dict[str, object] | None:
+        async with self._database.tenant_session(tenant_id) as session:
+            row = await session.scalar(
+                select(User).where(User.tenant_id == tenant_id, User.email == email)
+            )
+        return _identity(row) if row is not None else None
+
+    async def create_web_identity(
+        self, tenant_id: UUID, email: str, role: str, api_key: str, api_key_id: UUID
+    ) -> dict[str, object]:
+        async with self._database.tenant_session(tenant_id) as session:
+            row = User(
+                id=uuid4(),
+                tenant_id=tenant_id,
+                email=email,
+                role=role,
+                api_key=api_key,
+                api_key_id=api_key_id,
+            )
+            session.add(row)
+            await session.flush()
+            await session.refresh(row)
+        return _identity(row)
+
+    async def delete_web_identity(
+        self, tenant_id: UUID, identity_id: UUID
+    ) -> tuple[bool, UUID | None]:
+        async with self._database.tenant_session(tenant_id) as session:
+            row = await session.scalar(
+                select(User).where(User.tenant_id == tenant_id, User.id == identity_id)
+            )
+            if row is None:
+                return False, None
+            key_id: UUID | None = row.api_key_id
+            await session.delete(row)
+            await session.flush()
+        return True, key_id
