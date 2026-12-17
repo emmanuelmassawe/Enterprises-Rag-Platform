@@ -37,21 +37,33 @@ const backendCache = new Map<string, { identity: WebIdentity; expires: number }>
 async function backendIdentity(email: string): Promise<WebIdentity | null> {
   const cached = backendCache.get(email);
   if (cached && cached.expires > Date.now()) return cached.identity;
-  const lookup = process.env.RAG_IDENTITY_LOOKUP_TOKEN;
-  const base = process.env.RAG_API_URL;
-  if (!lookup || !base) return null;
+  // Trim defensively: dashboard pastes often carry a stray newline/space.
+  const lookup = process.env.RAG_IDENTITY_LOOKUP_TOKEN?.trim();
+  const base = process.env.RAG_API_URL?.trim();
+  if (!lookup || !base) {
+    console.error("[identity] lookup skipped: RAG_IDENTITY_LOOKUP_TOKEN or RAG_API_URL unset");
+    return null;
+  }
   try {
     const response = await fetch(`${base}/v1/web/identity?email=${encodeURIComponent(email)}`, {
       headers: { authorization: `Bearer ${lookup}` },
-      signal: AbortSignal.timeout(5_000),
+      signal: AbortSignal.timeout(6_000),
       cache: "no-store",
     });
-    if (!response.ok) return null;
+    if (!response.ok) {
+      // Surface the reason in Vercel Function Logs (403 = token mismatch/unset
+      // on Render, 404 = email not granted, 5xx = Render-side trouble).
+      console.error(`[identity] lookup rejected: HTTP ${response.status} for ${email}`);
+      return null;
+    }
     const data = (await response.json()) as { email: string; role: WebIdentity["role"]; api_key: string };
     const identity: WebIdentity = { email: data.email, role: data.role, api_key: data.api_key };
     backendCache.set(email, { identity, expires: Date.now() + 60_000 });
     return identity;
-  } catch {
+  } catch (error) {
+    console.error(
+      `[identity] lookup unreachable for ${email}: ${error instanceof Error ? error.message : String(error)}`
+    );
     return null;
   }
 }

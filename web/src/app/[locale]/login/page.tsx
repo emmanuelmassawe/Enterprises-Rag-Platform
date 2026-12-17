@@ -2,8 +2,15 @@ import { ArrowUpRight, BookOpenCheck, ShieldCheck } from "lucide-react";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { signIn } from "@/auth";
 
-export default async function LoginPage({ params }: { params: Promise<{ locale: string }> }) {
+export default async function LoginPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ locale: string }>;
+  searchParams: Promise<{ error?: string }>;
+}) {
   const { locale } = await params;
+  const { error } = await searchParams;
   setRequestLocale(locale);
   const t = await getTranslations("common");
   return (
@@ -26,6 +33,11 @@ export default async function LoginPage({ params }: { params: Promise<{ locale: 
             <p className="text-xs font-semibold uppercase tracking-[.2em] text-brand">Your team&apos;s knowledge, considered</p>
             <h2 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">Welcome to your workspace</h2>
             <p className="mt-4 max-w-sm leading-7 text-muted">{t("signInHelp")}</p>
+            {error ? (
+              <p role="alert" className="mt-5 max-w-sm rounded-xl border border-[#e3b7a8] bg-[#fdf1ec] px-4 py-3 text-sm leading-6 text-[#8c2f1b]">
+                {error === "AccessDenied" ? t("signInDenied") : t("signInFailed")}
+              </p>
+            ) : null}
             <form action={async () => { "use server"; await signIn("google", { redirectTo: `/${locale}` }); }} className="mt-9">
               <button className="secondary-button w-full justify-center gap-3" type="submit"><GoogleMark />{t("signIn")}<ArrowUpRight className="ml-auto text-muted" size={17} /></button>
             </form>

@@ -89,8 +89,8 @@ async def lookup_web_identity(
         raise ProblemException(
             403, "permission_denied", "Forbidden", "Identity lookup is not configured."
         )
-    expected = configured.get_secret_value()
-    supplied = request.headers.get("authorization", "").removeprefix("Bearer ")
+    expected = configured.get_secret_value().strip()
+    supplied = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
     if not hmac.compare_digest(supplied, expected):
         raise ProblemException(
             403, "permission_denied", "Forbidden", "Identity lookup is not configured."

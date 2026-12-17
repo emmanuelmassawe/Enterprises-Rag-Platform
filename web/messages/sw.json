@@ -62,6 +62,8 @@
                    "retentionInfo":  "Msimamizi wa eneo lako huweka muda wa kuhifadhi nyaraka na mazungumzo.",
                    "signIn":  "Endelea na Google",
                    "signInHelp":  "Ingia kwa akaunti ya shirika lako ili kufikia maarifa yaliyoidhinishwa.",
+                   "signInDenied":  "Akaunti hii ya Google bado haiwezi kuingia: labda haijaidhinishwa na msimamizi wako, au uthibitaji wa akaunti umeshindwa kwa hitilafu ya muda. Muomba msimamizi aongeze email yako kwenye Administration, kisha jaribu tena baada ya muda mfupi.",
+                   "signInFailed":  "Kuingia kumeshindikana sasa hivi — tafadhali jaribu tena baada ya muda mfupi.",
                    "offline":  "Inaonekana huna muunganisho. Unganisha tena ili kuendelea.",
                    "keyboard":  "Njia za mkato za kibodi",
                    "keyboardHelp":  "Bonyeza / kuelekeza kisanduku cha swali · Ctrl + Shift + O kwa mazungumzo mapya",
