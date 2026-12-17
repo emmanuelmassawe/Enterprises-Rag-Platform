@@ -4,6 +4,8 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
+import pytest
+
 from rag.adapters.tracing import langsmith
 
 
@@ -128,3 +130,31 @@ def test_record_run_keeps_fallback_and_drops_unlisted_keys(monkeypatch: Any) -> 
     assert queued["fallback"] is True
     assert queued["model"] == "gemini-3.8-flash"
     assert "secret_question" not in queued
+
+
+def test_start_defers_outside_a_running_loop_and_record_run_queues(
+    monkeypatch: Any,
+) -> None:
+    client = _FakeClient()
+    monkeypatch.setattr(langsmith, "Client", lambda **kwargs: client)
+    tracer = langsmith.LangSmithTracer("synthetic-test-key", "rag-test")
+    # Composition imports synchronously: start() must not raise without a loop.
+    tracer.start()
+    assert tracer._task is None
+    tracer.record_run({"request_id": "req-defer"})
+    assert tracer._queue.qsize() == 1
+    assert client.runs == []
+
+
+@pytest.mark.asyncio
+async def test_start_creates_the_export_worker_inside_a_running_loop(
+    monkeypatch: Any,
+) -> None:
+    client = _FakeClient()
+    monkeypatch.setattr(langsmith, "Client", lambda **kwargs: client)
+    tracer = langsmith.LangSmithTracer("synthetic-test-key", "rag-test")
+    tracer.start()
+    tracer.start()  # idempotent
+    assert tracer._task is not None
+    await tracer.close()
+    assert tracer._task is None
