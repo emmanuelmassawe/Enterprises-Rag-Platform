@@ -137,6 +137,8 @@ query_service = (
         environment=settings.app_env,
         generation_enabled=settings.generation_enabled,
         release_version=settings.release_version,
+        input_price_per_million=settings.provider_input_price_per_million,
+        output_price_per_million=settings.provider_output_price_per_million,
     )
     if database is not None and query_embeddings is not None and answer_generator is not None
     else None
