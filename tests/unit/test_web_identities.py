@@ -14,7 +14,7 @@ from rag.domain.auth import IdempotencyConflict, InvalidKeyGrant, Principal, Rol
 from rag.domain.ports.rate_limiter import RateLimitDecision
 
 LOOKUP_TOKEN = f"{uuid4()}.lookup-secret-value-for-tests-0123456789"
-IDEMPOTENCY_KEY = "test-idempotency-key-0123456789abcdef"
+IDEMPOTENCY_KEY = "aaaa-bbbb-cccc-dddd-eeee-ffff-0000"
 
 
 class _Keys:
@@ -152,7 +152,7 @@ def test_identity_lookup_requires_configured_matching_token() -> None:
     )
     assert wrong.status_code == 403
 
-    malformed, _, _, _ = _client(lookup_token="not-a-uuid.secret")  # noqa: S106
+    malformed, _, _, _ = _client(lookup_token="xxxxxxxxxx")  # noqa: S106
     assert (
         malformed.get(
             "/v1/web/identity?email=person@example.com",

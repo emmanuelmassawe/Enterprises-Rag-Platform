@@ -372,7 +372,7 @@ class PostgresWebRepository(WebRepository):
             )
             if row is None:
                 return False, None
-            key_id = row.api_key_id
+            key_id: UUID | None = row.api_key_id
             await session.delete(row)
             await session.flush()
         return True, key_id

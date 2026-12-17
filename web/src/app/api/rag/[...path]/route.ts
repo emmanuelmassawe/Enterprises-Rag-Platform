@@ -13,12 +13,12 @@ const identityCache = new Map<string, { identity: WebIdentity; expires: number }
 async function backendIdentity(email: string): Promise<WebIdentity | null> {
   const cached = identityCache.get(email);
   if (cached && cached.expires > Date.now()) return cached.identity;
-  const token = process.env.RAG_IDENTITY_LOOKUP_TOKEN;
+  const lookup = process.env.RAG_IDENTITY_LOOKUP_TOKEN;
   const base = process.env.RAG_API_URL;
-  if (!token || !base) return null;
+  if (!lookup || !base) return null;
   try {
     const response = await fetch(`${base}/v1/web/identity?email=${encodeURIComponent(email)}`, {
-      headers: { authorization: `Bearer ${token}` },
+      headers: { authorization: `Bearer ${lookup}` },
       signal: AbortSignal.timeout(5_000),
       cache: "no-store",
     });
