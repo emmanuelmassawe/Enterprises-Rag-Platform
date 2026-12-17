@@ -64,6 +64,11 @@ services:
       # Required for embeddings and answer generation (one shared Gemini key).
       - key: EMBEDDING_API_KEY
         sync: false
+      # Shared with Vercel (RAG_IDENTITY_LOOKUP_TOKEN, same value) so the web
+      # proxy can resolve People-tab grants: "<tenant-uuid>.<random-secret>".
+      # Paste the value in: Environment → IDENTITY_LOOKUP_TOKEN.
+      - key: IDENTITY_LOOKUP_TOKEN
+        sync: false
       # Protects /metrics; Render generates a strong value. View it under the
       # service's Environment tab when a scraper needs it.
       - key: METRICS_SCRAPE_TOKEN
