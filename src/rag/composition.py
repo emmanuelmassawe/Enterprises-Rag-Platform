@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import structlog
+
 from rag.adapters.blob.local import LocalBlobStore
 from rag.adapters.blob.s3 import S3BlobStore
 from rag.adapters.embeddings.gemini import GeminiEmbeddings
@@ -95,6 +97,11 @@ query_cache = (
     )
     if settings.redis_url is not None and settings.cache_redis_url is not None
     else None
+)
+structlog.get_logger("composition").info(
+    "query_cache_enabled",
+    enabled=query_cache is not None,
+    ttl_seconds=settings.query_cache_ttl_seconds,
 )
 query_embeddings = (
     GeminiEmbeddings(

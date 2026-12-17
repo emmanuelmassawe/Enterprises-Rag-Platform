@@ -354,6 +354,31 @@ async def test_debug_returns_bounded_retrieval_metadata_and_disables_cache() -> 
 
 
 @pytest.mark.asyncio
+async def test_repeated_question_with_conversation_is_served_from_cache() -> None:
+    # conversation_id never reaches retrieval/generation, so conversational
+    # turns must share the answer cache (the old bypass forced full latency).
+    tracer = _Tracer()
+    cache = _Cache()
+    service, repository, _, _ = _service(cache=cache, tracer=tracer)
+    params = {
+        "tenant_id": uuid4(),
+        "key_id": uuid4(),
+        "request_id": "req-conv-1",
+        "question": "leave policy?",
+        "collection_ids": [uuid4()],
+        "top_k": 5,
+        "filters": {},
+        "conversation_id": uuid4(),
+    }
+    first = await service.answer(**params)
+    second = await service.answer(**{**params, "request_id": "req-conv-2"})
+    assert first.answer == second.answer
+    assert cache.value is not None
+    assert [entry["outcome"] for entry in repository.logged_kwargs] == ["answered", "cached"]
+    assert [entry["outcome"] for entry in tracer.runs] == ["answered", "cached"]
+
+
+@pytest.mark.asyncio
 async def test_sensitive_input_can_be_redacted_before_provider_and_audit() -> None:
     service, repository, generator, _ = _service()
     service._input_pii_action = "redact"
