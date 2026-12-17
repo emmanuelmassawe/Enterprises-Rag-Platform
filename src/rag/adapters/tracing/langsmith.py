@@ -45,10 +45,23 @@ class LangSmithTracer(LLMTracer):
         self._task: asyncio.Task[None] | None = None
 
     def start(self) -> None:
-        if self._task is None:
-            self._task = asyncio.create_task(self._run(), name="langsmith-trace-export")
+        """Start the export worker when an event loop is running.
+
+        The composition root imports synchronously (before uvicorn's loop
+        exists), so a call without a loop is deferred to the first
+        record_run, which always happens inside a request.
+        """
+        if self._task is not None:
+            return
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        self._task = loop.create_task(self._run(), name="langsmith-trace-export")
 
     def record_run(self, metadata: dict[str, str | int | float | bool]) -> None:
+        if self._task is None:
+            self.start()
         safe_metadata = {
             key: value
             for key, value in metadata.items()
