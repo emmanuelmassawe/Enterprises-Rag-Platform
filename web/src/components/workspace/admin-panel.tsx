@@ -38,7 +38,7 @@ export function AdminPanel() {
   const observability = useQuery({ queryKey: ["observability"], queryFn: () => {
     const until = new Date(); const since = new Date(until.getTime() - 30 * 86_400_000);
     return apiFetch<Observability>(`admin/observability?since=${encodeURIComponent(since.toISOString())}&until=${encodeURIComponent(until.toISOString())}`);
-  }, enabled: section === "observability" });
+  }, enabled: section === "observability", refetchInterval: 30_000 });
   const status = useQuery({ queryKey: ["service-status"], queryFn: () => apiFetch<ServiceStatus>("admin/status"), enabled: section === "status", refetchInterval: 30_000 });
   const keys = useQuery({ queryKey: ["api-keys"], queryFn: () => apiFetch<Page<ApiKey>>("admin/api-keys?limit=100"), enabled: section === "keys" });
   const identities = useQuery({ queryKey: ["web-identities"], queryFn: () => apiFetch<WebPerson[]>("admin/web-identities"), enabled: section === "people" });
