@@ -24,6 +24,7 @@ from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoin
 from rag.api.routers.api_keys import router as api_keys_router
 from rag.api.routers.documents import router as documents_router
 from rag.api.routers.query import router as query_router
+from rag.api.routers.web_identities import router as web_identities_router
 from rag.api.routers.workspace import router as workspace_router
 from rag.core.config import Settings, get_settings
 from rag.core.errors import ProblemException
@@ -260,6 +261,7 @@ def create_app(
     app.include_router(api_keys_router)
     app.include_router(documents_router)
     app.include_router(query_router)
+    app.include_router(web_identities_router)
     app.include_router(workspace_router)
     app.state.settings = resolved
     app.state.database_probe = runtime.database_probe

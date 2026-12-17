@@ -1,8 +1,40 @@
 import { auth } from "@/auth";
-import { identityForEmail } from "@/lib/server/identity-directory";
+import { identityForEmail, type WebIdentity } from "@/lib/server/identity-directory";
 
 // Streaming answers must survive Vercel's function-duration cap (Hobby max).
 export const maxDuration = 60;
+
+// Backend-managed identities (granted from the admin UI) resolve through the
+// lookup endpoint. Successful answers are cached briefly to avoid a Render
+// round-trip on every request; failures are never cached, so revoking a person
+// takes effect on their next request.
+const identityCache = new Map<string, { identity: WebIdentity; expires: number }>();
+
+async function backendIdentity(email: string): Promise<WebIdentity | null> {
+  const cached = identityCache.get(email);
+  if (cached && cached.expires > Date.now()) return cached.identity;
+  const token = process.env.RAG_IDENTITY_LOOKUP_TOKEN;
+  const base = process.env.RAG_API_URL;
+  if (!token || !base) return null;
+  try {
+    const response = await fetch(`${base}/v1/web/identity?email=${encodeURIComponent(email)}`, {
+      headers: { authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(5_000),
+      cache: "no-store",
+    });
+    if (!response.ok) return null;
+    const data = (await response.json()) as {
+      email: string;
+      role: WebIdentity["role"];
+      api_key: string;
+    };
+    const identity: WebIdentity = { email: data.email, role: data.role, api_key: data.api_key };
+    identityCache.set(email, { identity, expires: Date.now() + 60_000 });
+    return identity;
+  } catch {
+    return null;
+  }
+}
 
 type RouteContext = { params: Promise<{ path: string[] }> };
 const forwardedHeaders = ["accept", "content-type", "idempotency-key", "if-match", "traceparent", "x-request-id"];
@@ -22,7 +54,7 @@ async function forward(request: Request, context: RouteContext): Promise<Respons
   if (!email) return Response.json({ code: "authentication_required" }, { status: 401 });
   const { path } = await context.params;
   if (!path.length || path.some((part) => part === "." || part === "..")) return Response.json({ code: "not_found" }, { status: 404 });
-  const identity = identityForEmail(email);
+  const identity = identityForEmail(email) ?? (await backendIdentity(email));
   if (!identity) return Response.json({ code: "authentication_required" }, { status: 401 });
   const adminRoute = path[0] === "v1" && path[1] === "admin";
   const editorWrite = method !== "GET" && path[0] === "v1" && ["collections", "documents", "jobs"].includes(path[1] ?? "");

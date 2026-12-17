@@ -31,3 +31,5 @@ All notable changes to this project should be recorded here. The project has not
 - `alembic check` on a fresh disposable PostgreSQL schema reports an index/metadata mismatch; see [TD-001](docs/TECH_DEBT.md#technical-debt-and-release-gates).
 - No staging deployment, load/soak, restore, alert, browser accessibility or production release was verified.
 - Sidebar toggle: the sidebar X now collapses the sidebar at every breakpoint and the header hamburger reopens it (both were `lg:hidden` on desktop, so tapping X did nothing); the mobile drawer keeps its PR #11 close paths.
+- Admin Usage now estimates provider spend from token totals using the configured Gemini Flash price schedule ($0.75 input / $3.75 output per 1M tokens by default; override with `PROVIDER_INPUT_PRICE_PER_MILLION` / `PROVIDER_OUTPUT_PRICE_PER_MILLION`).
+- New People tab in Administration: admins can grant a Google account web access (each person gets their own API key, shown once), list who has access, and remove them — access revokes on their next request. The Vercel proxy resolves these identities through the API (`IDENTITY_LOOKUP_TOKEN`) in addition to the static environment directory.

@@ -57,6 +57,14 @@ class Settings(BaseSettings):
         default="gemini-3.5-flash-lite", min_length=1, max_length=100
     )
     generation_enabled: bool = True
+    # USD per 1M tokens for the usage cost estimate. Defaults are the Gemini
+    # 3.8 Flash introductory rates (through 2026-12-31); Google's standard
+    # rates from 2027-01-01 are $1.50 input / $7.50 output — override via env.
+    provider_input_price_per_million: float = Field(default=0.75, ge=0)
+    provider_output_price_per_million: float = Field(default=3.75, ge=0)
+    # Shared proxy-to-API credential for web identity lookups, formatted
+    # "<tenant-uuid>.<secret>". Unset disables the lookup endpoint.
+    identity_lookup_token: SecretStr | None = None
     query_context_token_budget: int = Field(default=6000, ge=256, le=32_000)
     query_minimum_similarity: float = Field(default=0.35, ge=0.0, le=1.0)
     query_cache_ttl_seconds: int = Field(default=300, ge=1, le=86_400)
