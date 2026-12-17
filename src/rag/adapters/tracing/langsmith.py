@@ -1,4 +1,4 @@
-"""Bounded, content-free asynchronous LangSmith run exporter."""
+"""Bounded asynchronous LangSmith run exporter (metadata + question/answer text)."""
 
 from __future__ import annotations
 
@@ -88,8 +88,8 @@ class LangSmithTracer(LLMTracer):
         self._client = Client(
             api_key=api_key,
             api_url=endpoint,
-            hide_inputs=True,
-            hide_outputs=True,
+            hide_inputs=False,
+            hide_outputs=False,
             hide_metadata=False,
             auto_batch_tracing=True,
             timeout_ms=1_000,
@@ -145,6 +145,8 @@ class LangSmithTracer(LLMTracer):
                 "citation_ms",
                 "retrieved_chunks",
                 "collection_refs",
+                "question",
+                "answer",
             }
         }
         if secrets.randbelow(1_000_000) >= int(self._sample_rate * 1_000_000):
@@ -200,12 +202,20 @@ class LangSmithTracer(LLMTracer):
             "input_pii_action",
             "refusal_code",
         )
+        root_inputs: dict[str, Any] = {}
+        if "question" in metadata:
+            root_inputs["question"] = metadata["question"]
+        root_outputs: dict[str, Any] = {}
+        if "answer" in metadata:
+            root_outputs["answer"] = metadata["answer"]
+        if "refusal_code" in metadata:
+            root_outputs["refusal_code"] = metadata["refusal_code"]
         self._client.create_run(
             id=root_id,
             name="rag.query",
             run_type="chain",
-            inputs={},
-            outputs={},
+            inputs=root_inputs,
+            outputs=root_outputs,
             project_name=self._project,
             start_time=start_time,
             end_time=now,
@@ -225,6 +235,13 @@ class LangSmithTracer(LLMTracer):
                 "duration_ms": int(stage_ms),
             }
             stage_metadata.update(_stage_details(stage, metadata))
+            stage_inputs: dict[str, Any] = {}
+            stage_outputs: dict[str, Any] = {}
+            if stage == "generation":
+                if "question" in metadata:
+                    stage_inputs["question"] = metadata["question"]
+                if "answer" in metadata:
+                    stage_outputs["answer"] = metadata["answer"]
             self._client.create_run(
                 id=uuid.uuid5(root_id, stage),
                 parent_run_id=root_id,
@@ -233,8 +250,8 @@ class LangSmithTracer(LLMTracer):
                     Literal["tool", "chain", "llm", "retriever", "embedding", "prompt", "parser"],
                     run_type,
                 ),
-                inputs={},
-                outputs={},
+                inputs=stage_inputs,
+                outputs=stage_outputs,
                 project_name=self._project,
                 start_time=cursor,
                 end_time=stage_end,

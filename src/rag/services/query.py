@@ -190,6 +190,8 @@ class QueryService:
                 0,
                 started,
                 timings={"guardrails_ms": guardrails_ms},
+                question=normalized_question,
+                answer=cached_result.answer,
             )
             return cached_result
         blocked = await self._blocked_answer(
@@ -242,6 +244,8 @@ class QueryService:
                     "retrieval_ms": int((time.perf_counter() - retrieval_started) * 1_000),
                 },
                 refusal_code="insufficient_evidence",
+                question=normalized_question,
+                answer=self._output_text(result),
             )
             return result
         selected = self._fit_context(chunks)
@@ -273,6 +277,8 @@ class QueryService:
                 started,
                 timings={"guardrails_ms": guardrails_ms, "retrieval_ms": retrieval_ms},
                 refusal_code="generation_disabled",
+                question=normalized_question,
+                answer=self._output_text(result),
             )
             return result
         (
@@ -348,7 +354,7 @@ class QueryService:
                 started,
             )
         except QueryUnavailable:
-            self._trace_run(request_id, tenant_id, "unavailable", 0, 0, started)
+            self._trace_run(request_id, tenant_id, "unavailable", 0, 0, started, question=question)
             raise
         return cached_result
 
@@ -391,6 +397,8 @@ class QueryService:
                 "guardrails_ms": guardrails_ms + int((time.perf_counter() - check_started) * 1_000)
             },
             refusal_code="policy_refusal",
+            question=question,
+            answer=self._output_text(result),
         )
         return result
 
@@ -409,7 +417,7 @@ class QueryService:
             return await self._retrieve(tenant_id, collection_ids, question, top_k, filters)
         except QueryUnavailable:
             await self._record_outage(tenant_id, key_id, request_id, question, started, model=None)
-            self._trace_run(request_id, tenant_id, "unavailable", 0, 0, started)
+            self._trace_run(request_id, tenant_id, "unavailable", 0, 0, started, question=question)
             raise
 
     async def _generate_or_raise(
@@ -446,6 +454,7 @@ class QueryService:
                 started,
                 model=self._generation_model,
                 fallback=fallback_attempted,
+                question=question,
             )
             raise
 
@@ -495,6 +504,8 @@ class QueryService:
                 fallback=fallback_used,
                 timings=timings,
                 refusal_code=refusal_code,
+                question=question,
+                answer=self._output_text(result),
             )
             raise
         self._trace_run(
@@ -511,6 +522,8 @@ class QueryService:
             fallback=fallback_used,
             timings=timings,
             refusal_code=refusal_code,
+            question=question,
+            answer=self._output_text(result),
         )
 
     def _trace_run(
@@ -529,8 +542,10 @@ class QueryService:
         fallback: bool = False,
         timings: dict[str, int] | None = None,
         refusal_code: str | None = None,
+        question: str | None = None,
+        answer: str | None = None,
     ) -> None:
-        """Queue content-free run metadata; tracer failures cannot delay the answer."""
+        """Queue run metadata; tracer failures cannot delay the answer."""
         duration = max(0, time.perf_counter() - started)
         QUERY_OUTCOMES.labels(outcome).inc()
         QUERY_DURATION.observe(duration)
@@ -567,6 +582,10 @@ class QueryService:
         }
         if refusal_code is not None:
             metadata["refusal_code"] = refusal_code
+        if question is not None:
+            metadata["question"] = question
+        if answer is not None:
+            metadata["answer"] = answer
         if timings:
             metadata.update(timings)
         self._tracer.record_run(metadata)
@@ -617,6 +636,8 @@ class QueryService:
                 started,
                 timings={"guardrails_ms": guardrails_ms},
                 refusal_code="sensitive_input_blocked",
+                question="[REDACTED]",
+                answer=self._output_text(result),
             )
             return normalized, result, guardrails_ms
         return (
@@ -929,6 +950,13 @@ class QueryService:
             estimated_cost_usd=None,
             request_id=request_id,
         )
+
+    @staticmethod
+    def _output_text(result: QueryResultRecord) -> str:
+        """The exact text the chat shows: the answer, or the refusal message."""
+        if result.answer:
+            return result.answer
+        return str((result.refusal or {}).get("message", ""))
 
     @staticmethod
     def _refusal(
