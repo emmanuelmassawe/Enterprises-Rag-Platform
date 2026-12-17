@@ -1,3 +1,7 @@
 65825f9828d67942af084aecc34851af78be8c14:infra/terraform/README.md:generic-api-key:10
 092d256b43ed3db6349ca4b0745c23ff89c565ca:tests/unit/test_ingestion.py:generic-api-key:523
 8a4b793c8662b3f53f5d9d3f55bd0a372ea51180:tests/unit/test_api_keys.py:generic-api-key:67
+8c0969f4a2852bfe366f7060aff288c99f90c015:src/rag/adapters/postgres/web.py:generic-api-key:375
+8c0969f4a2852bfe366f7060aff288c99f90c015:tests/unit/test_web_identities.py:generic-api-key:17
+8c0969f4a2852bfe366f7060aff288c99f90c015:tests/unit/test_web_identities.py:generic-api-key:155
+8c0969f4a2852bfe366f7060aff288c99f90c015:web/src/app/api/rag/[...path]/route.ts:generic-api-key:16
