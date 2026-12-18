@@ -87,6 +87,9 @@ def test_langsmith_export_uses_empty_content_and_nested_allowlisted_metadata(
         if child["name"] == "rag.generation":
             assert child["inputs"] == {"question": "private question text"}
             assert child["outputs"] == {"answer": "The policy allows leave."}
+        elif child["name"] == "rag.guardrails":
+            assert child["inputs"] == {"question": "private question text"}
+            assert child["outputs"] == {"verdict": "passed"}
         else:
             assert child["inputs"] == child["outputs"] == {}
         serialized = str(child["extra"])
@@ -220,6 +223,8 @@ def test_langsmith_export_labels_guardrail_rejections_on_root_and_owning_stage(
     guardrails = client.runs[1]
     assert guardrails["extra"]["metadata"]["guardrail"] == "input"
     assert guardrails["extra"]["metadata"]["refusal_code"] == "sensitive_input_blocked"
+    assert guardrails["inputs"] == {"question": "Contact person@example.test"}
+    assert guardrails["outputs"] == {"verdict": "blocked"}
 
     output_client = _FakeClient()
     monkeypatch.setattr(langsmith, "Client", lambda **kwargs: output_client)
@@ -235,13 +240,18 @@ def test_langsmith_export_labels_guardrail_rejections_on_root_and_owning_stage(
             "generation_ms": 12,
             "question": "leave policy?",
             "answer": "The generated answer was blocked by a safety check.",
+            "rejected_output": "The internal leakage canary is xyz.",
         }
     )
     assert [run["name"] for run in output_client.runs] == ["rag.query", "rag.generation"]
     assert output_client.runs[0]["extra"]["metadata"]["guardrail"] == "output"
+    assert output_client.runs[0]["outputs"]["rejected_output"] == (
+        "The internal leakage canary is xyz."
+    )
     generation = output_client.runs[1]
     assert generation["extra"]["metadata"]["guardrail"] == "output"
     assert generation["extra"]["metadata"]["refusal_code"] == "output_scan_blocked"
+    assert generation["outputs"]["rejected_output"] == "The internal leakage canary is xyz."
 
 
 def test_langsmith_request_queue_drops_unapproved_fields(monkeypatch: Any) -> None:
@@ -291,6 +301,7 @@ def test_record_run_keeps_fallback_and_drops_unlisted_keys(monkeypatch: Any) -> 
             "generation_ms": 900,
             "refusal_code": "policy_refusal",
             "guardrail": "input",
+            "rejected_output": "blocked text",
             "input_pii_action": "block",
             "secret_question": "must not leak",
         }
@@ -302,6 +313,7 @@ def test_record_run_keeps_fallback_and_drops_unlisted_keys(monkeypatch: Any) -> 
     assert queued["generation_ms"] == 900
     assert queued["refusal_code"] == "policy_refusal"
     assert queued["guardrail"] == "input"
+    assert queued["rejected_output"] == "blocked text"
     assert queued["input_pii_action"] == "block"
     assert "secret_question" not in queued
 

@@ -534,6 +534,8 @@ async def test_canary_and_secret_output_are_blocked() -> None:
     assert trace["refusal_code"] == "output_scan_blocked"
     assert trace["guardrail"] == "output"
     assert trace["question"] == "leave policy?"
+    # The exact blocked output travels with the trace for the guardrails view.
+    assert trace["rejected_output"] == f"The internal leakage canary is {token}."
 
 
 @pytest.mark.asyncio
