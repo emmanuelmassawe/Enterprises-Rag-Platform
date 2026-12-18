@@ -1,6 +1,7 @@
 import { ArrowUpRight, BookOpenCheck, ShieldCheck } from "lucide-react";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { signIn } from "@/auth";
+import TestLoginForm from "@/components/test-login-form";
 
 export default async function LoginPage({
   params,
@@ -41,6 +42,7 @@ export default async function LoginPage({
             <form action={async () => { "use server"; await signIn("google", { redirectTo: `/${locale}` }); }} className="mt-9">
               <button className="secondary-button w-full justify-center gap-3" type="submit"><GoogleMark />{t("signIn")}<ArrowUpRight className="ml-auto text-muted" size={17} /></button>
             </form>
+            {process.env.AUTH_TEST_LOGIN === "true" ? <TestLoginForm locale={locale} /> : null}
             <p className="mt-6 text-xs leading-5 text-muted">Only accounts approved by your workspace administrator can sign in. Your Google credentials are never shared with the assistant.</p>
           </div>
         </section>

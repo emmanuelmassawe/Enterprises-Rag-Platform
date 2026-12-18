@@ -146,3 +146,114 @@ jobs:
           npm run typecheck
           npm run build
 
+
+  e2e:
+    name: Browser E2E (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd
+        env:
+          POSTGRES_DB: enterprise_rag
+          POSTGRES_USER: rag_migrator
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rag_migrator -d enterprise_rag"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      redis:
+        image: redis:8.2-alpine@sha256:da23c2478319ceb4903857d77a2fd7aa5137d9e9d4c8165dafbacedac6403e95
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+asyncpg://rag_migrator@localhost:5432/enterprise_rag
+      MIGRATION_DATABASE_URL: postgresql+asyncpg://rag_migrator@localhost:5432/enterprise_rag
+      REDIS_URL: redis://localhost:6379/0
+      MOCK_LLM: "1"
+      QUERY_MINIMUM_SIMILARITY: "0.02"
+      AUTH_SECRET: e2e-only-not-a-secret
+      AUTH_TRUST_HOST: "true"
+      AUTH_TEST_LOGIN: "true"
+      AUTH_URL: http://localhost:3000
+      APP_ORIGIN: http://localhost:3000
+      RAG_API_URL: http://127.0.0.1:8000
+      E2E_BASE_URL: http://localhost:3000
+    steps:
+      - name: Check out source
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install uv and Python
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: latest-known
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install locked dependencies
+        run: uv sync --all-groups --locked
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.19.0"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install web dependencies
+        working-directory: web
+        run: npm ci --ignore-scripts
+
+      - name: Prepare least-privilege runtime role
+        run: >-
+          docker exec "${{ job.services.postgres.id }}" psql -U rag_migrator -d enterprise_rag
+          -v ON_ERROR_STOP=1
+          -c "CREATE ROLE rag_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+          GRANT CONNECT ON DATABASE enterprise_rag TO rag_runtime"
+
+      - name: Apply schema
+        run: uv run alembic upgrade head
+
+      - name: Seed the E2E tenant and identity
+        run: uv run python scripts/e2e_seed.py >> "$GITHUB_ENV"
+
+      - name: Install the Chromium browser
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+
+      - name: Run the browser suite
+        working-directory: web
+        # Annotations carry the failure details: the job's raw logs and the
+        # HTML artifact are hosted outside the hosts this environment can read.
+        run: |
+          set +e
+          npx playwright test 2>&1 | tee /tmp/playwright.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            grep -E "Error:|error:|expect|Timeout|failed|✘" /tmp/playwright.log | head -25 | while IFS= read -r line; do
+              echo "::error title=E2E failure::$line"
+            done
+            echo "::error title=E2E log tail::$(tail -c 1500 /tmp/playwright.log | tr '\n' ' ')"
+          fi
+          exit "$status"
+
+      - name: Upload the Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: playwright-report
+          path: web/playwright-report
+          retention-days: 7

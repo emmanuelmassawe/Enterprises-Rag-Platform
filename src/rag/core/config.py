@@ -44,6 +44,9 @@ class Settings(BaseSettings):
     ingestion_chunk_chars: int = Field(default=2_400, ge=200, le=8_000)
     ingestion_chunk_overlap_chars: int = Field(default=300, ge=0, le=1_000)
     embedding_api_key: SecretStr | None = None
+    # Browser E2E switch: deterministic in-process embeddings + answers, no
+    # provider calls. Rejected outright for staging/production below.
+    mock_llm: bool = False
     embedding_model: str = Field(default="gemini-embedding-2", min_length=1, max_length=100)
     embedding_dimensions: int = Field(default=768, ge=128, le=3072)
     embedding_timeout_seconds: float = Field(default=20.0, ge=1.0, le=120.0)
@@ -88,6 +91,8 @@ class Settings(BaseSettings):
     def production_requires_shared_dependencies(self) -> Self:
         """Prevent deployment from silently using local blobs or missing ingestion providers."""
         if self.app_env in {"staging", "production"}:
+            if self.mock_llm:
+                raise ValueError("MOCK_LLM must never be enabled outside local/CI environments")
             if self.database_url is None or self.redis_url is None:
                 raise ValueError("staging and production require DATABASE_URL and REDIS_URL")
             if self.blob_backend != "s3" or self.blob_bucket == "enterprise-rag-local":
