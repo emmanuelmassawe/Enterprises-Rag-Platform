@@ -105,6 +105,14 @@ jobs:
           uv run mypy src
           uv run lint-imports
 
+      - name: Permission revocation against real Postgres and Redis
+        env:
+          DATABASE_URL: postgresql+asyncpg://rag_migrator@localhost:5432/enterprise_rag
+          REDIS_URL: redis://localhost:6379/0
+        # Dedicated step (not folded into coverage) so a revocation failure
+        # shows up under this name; without these vars the module skips.
+        run: uv run pytest tests/integration -v
+
       - name: Unit tests and coverage
         run: |
           uv run coverage run -m pytest

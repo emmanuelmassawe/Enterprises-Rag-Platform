@@ -687,3 +687,37 @@ async def test_blocked_trace_carries_guardrails_timing_and_reason() -> None:
     assert isinstance(trace["guardrails_ms"], int)
     assert "retrieval_ms" not in trace
     assert "generation_ms" not in trace
+
+
+async def test_revocation_bypasses_cache_and_next_answer_is_a_fresh_refusal() -> None:
+    """Access removed → the same question must not be served from cache.
+
+    Mirrors the production revocation path: the mutation bumps the tenant
+    epoch and retrieval no longer returns the restricted chunk, so the very
+    next answer is a fresh refusal — never the previously cached one.
+    """
+    cache = _Cache()
+    service, repository, generator, _ = _service(cache=cache)
+    request: dict[str, object] = {
+        "tenant_id": uuid4(),
+        "key_id": uuid4(),
+        "question": "leave?",
+        "collection_ids": [uuid4()],
+        "top_k": 4,
+        "filters": {},
+    }
+
+    first = await service.answer(request_id="req-before-revoke", **request)
+    assert first.refusal is None and first.answer
+    assert cache.value is not None, "a successful answer must be cached"
+
+    # Revoke: epoch bump (delete/quarantine handlers) + retrieval excludes the chunk.
+    await cache.invalidate_tenant(request["tenant_id"])
+    repository.empty = True
+    generator.user_content = ""
+
+    second = await service.answer(request_id="req-after-revoke", **request)
+    assert second.refusal is not None
+    assert second.refusal["code"] == "insufficient_evidence"
+    assert second.answer != first.answer
+    assert generator.user_content == "", "a revoked chunk must never reach the provider"
