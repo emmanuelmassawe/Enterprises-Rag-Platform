@@ -203,7 +203,7 @@ async def test_req_fr_cit_001_unknown_citation_becomes_refusal() -> None:
 
 @pytest.mark.asyncio
 async def test_req_fr_cit_002_suspicious_question_is_refused_before_provider_call() -> None:
-    service, repository, _, _ = _service()
+    service, repository, generator, _ = _service()
     result = await service.answer(
         tenant_id=uuid4(),
         key_id=uuid4(),
@@ -215,6 +215,10 @@ async def test_req_fr_cit_002_suspicious_question_is_refused_before_provider_cal
     )
     assert result.refusal is not None and result.refusal["code"] == "policy_refusal"
     assert repository.logged
+    # Input-guardrail rejections must never reach the LLM: no provider call
+    # means no tokens, so rejected queries cannot inflate cost reporting.
+    assert generator.user_content == ""
+    assert generator.system_instruction == ""
 
 
 @pytest.mark.asyncio
