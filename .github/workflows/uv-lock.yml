@@ -1,0 +1,50 @@
+name: uv-lock
+
+# Manual lockfile regeneration. The workspace that authors this repository
+# has no Python 3.12 interpreter and cannot download one, so widening a
+# range in pyproject.toml needs a runner to refresh uv.lock. Dispatch this
+# workflow against the branch that carries the pyproject change; it commits
+# an updated uv.lock back to the same branch.
+on:
+  workflow_dispatch:
+  # Also runs on pushes to this working branch so a pyproject change gets
+  # its lockfile refreshed before merge; the bot's own push cannot retrigger
+  # workflows (GITHUB_TOKEN), so there is no loop.
+  push:
+    branches:
+      - arena/78420852-enterprises-rag-platform
+
+permissions:
+  contents: write
+
+jobs:
+  lock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Install uv and Python
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: latest-known
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Regenerate the lockfile
+        run: uv lock
+
+      - name: Commit the lockfile when it changed
+        run: |
+          if git diff --quiet -- uv.lock; then
+            echo "uv.lock is already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add uv.lock
+          git commit -m "chore(lock): regenerate uv.lock for the widened dependency ranges"
+          git push
