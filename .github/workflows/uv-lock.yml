@@ -7,6 +7,12 @@ name: uv-lock
 # an updated uv.lock back to the same branch.
 on:
   workflow_dispatch:
+  # Also runs on pushes to this working branch so a pyproject change gets
+  # its lockfile refreshed before merge; the bot's own push cannot retrigger
+  # workflows (GITHUB_TOKEN), so there is no loop.
+  push:
+    branches:
+      - arena/78420852-enterprises-rag-platform
 
 permissions:
   contents: write
