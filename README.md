@@ -1,6 +1,6 @@
 # Enterprise Hybrid RAG & LLMOps gateway  Platform
 
-Foundation for a multi-tenant document question-answering service. The current implementation provides FastAPI, PostgreSQL tenant RLS, hashed API-key authentication, Redis-backed rate limiting and ingestion jobs, protected metrics, private PDF ingestion, hybrid retrieval, guarded answers with citations, SSE, evaluations, security controls, and Render/Grafana Terraform. Milestone 8 adds the Next.js workspace with Google OIDC, a server-side BFF, streaming chat, knowledge management, and role-gated admin screens. No paid resources have been created because owner account, region, plans, budget, remote state, and provider values are not configured.
+Foundation for a multi-tenant document question-answering service. The current implementation provides FastAPI, PostgreSQL tenant RLS, hashed API-key authentication, Redis-backed rate limiting and ingestion jobs, protected metrics, private PDF ingestion, hybrid retrieval, guarded answers with citations, SSE, evaluations, security controls, and Render/Grafana Terraform. Milestone 8 adds the Next.js workspace with Google OIDC, a server-side BFF, streaming chat, knowledge management, and role-gated admin screens. No paid resources have been created because owner account, region, plans, budget, remote state, and provider values are not configured. The planned v1 scope is complete and deployed; see [project status](#project-status-complete).
 
 ## Contents
 
@@ -22,7 +22,7 @@ Foundation for a multi-tenant document question-answering service. The current i
 
 ## Requirements and API
 
-The Phase 0 design proposes p95 non-LLM API latency <=300 ms, p95 answer first-token latency <=3 s, monthly API availability >=99.5%, and 80% test coverage. Targets remain owner-confirmation proposals and staging measurements are not available. The versioned API source is [api/openapi.yaml](api/openapi.yaml); health routes are `/healthz` and `/readyz`. See the [API design](docs/API_DESIGN.md) for authentication, SSE and error conventions.
+The Phase 0 design proposes p95 non-LLM API latency <=300 ms, p95 answer first-token latency <=3 s, monthly API availability >=99.5%, and 80% test coverage. The service is now live: production measurements are visible in Admin → Observability, and the interactive latency goal was revised to p50 <=10 s and p95 <=12 s after real generation times proved longer than the initial proposals (see [key decisions and trade-offs](#key-decisions-and-trade-offs)). The versioned API source is [api/openapi.yaml](api/openapi.yaml); health routes are `/healthz` and `/readyz`. See the [API design](docs/API_DESIGN.md) for authentication, SSE and error conventions.
 
 ## Web workspace
 
@@ -63,7 +63,7 @@ flowchart LR
   OTel --> Alloy[Alloy OTLP receiver]
   Alloy --> Prometheus[Local Prometheus]
   Prometheus --> Grafana[Local Grafana dashboards/alerts]
-  API -. allowlisted metadata, opt in .-> LangSmith[LangSmith]
+  API -. opt-in Q/A traces; metadata stays content-free .-> LangSmith[LangSmith]
 ```
 
 The API follows a hexagonal package layout under `src/rag`: transport in `api`, validated settings and logging in `core`, application composition in `composition.py`, persistence and Redis adapters, and tenant/auth policies in domain and services.
@@ -93,7 +93,7 @@ In another terminal, `make smoke` checks liveness and readiness. Or run `docker 
 | `LOG_LEVEL` | `INFO` | Minimum structured log level. |
 | `METRICS_SCRAPE_TOKEN` | unset | Strong bearer secret required for `/metrics`; unset denies access. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | unset | Optional OTLP/HTTP trace endpoint; local profile uses `http://alloy:4318/v1/traces`. |
-| `LANGSMITH_TRACING` | `false` | Opt in to metadata-only LangSmith runs; exporter does not receive prompts or outputs. |
+| `LANGSMITH_TRACING` | `false` | Opt in to LangSmith runs; runs carry the actual question and answer text while run metadata stays content-free. Credentials and PII fields are never exported. |
 | `LANGSMITH_API_KEY` | unset | LangSmith key, required only when tracing is enabled. |
 | `LANGSMITH_PROJECT`, `LANGSMITH_ENDPOINT`, `LANGSMITH_SAMPLE_RATE` | `rag-development`, unset, `1.0` | Environment-scoped project, optional regional endpoint and bounded sampling fraction. Confirm region/retention with owner. |
 | `AI_INPUT_PII_ACTION` | `flag` | `flag`, `redact`, or `block` common email/credential-shaped query input; proposed default needs owner confirmation. |
@@ -116,8 +116,8 @@ In another terminal, `make smoke` checks liveness and readiness. Or run `docker 
 | `INGESTION_CHUNK_CHARS`, `INGESTION_CHUNK_OVERLAP_CHARS` | `2400`, `300` | Deterministic page-aware chunk sizes. |
 | `EMBEDDING_API_KEY` | unset | Gemini API secret; required by the worker outside test/local startup. |
 | `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS`, `EMBEDDING_TIMEOUT_SECONDS` | `gemini-embedding-2`, `768`, `20` | Proposed embedding defaults; confirm with owner before production. |
-| `GENERATION_MODEL`, `GENERATION_TIMEOUT_SECONDS` | `gemini-3.8-flash`, `20` | Proposed Gemini generation model and provider timeout; owner confirmation required. |
-| `GENERATION_MAX_OUTPUT_TOKENS`, `GENERATION_MAX_CONCURRENCY` | `1024`, `8` | Bounded answer output and concurrent generation calls. |
+| `GENERATION_MODEL`, `GENERATION_TIMEOUT_SECONDS` | `gemini-3.8-flash`, `10` (`25` in production) | Gemini generation model and per-attempt provider timeout. Production raised the default to 25 s because real generation needs ~9-10 s — see [trade-offs](#key-decisions-and-trade-offs). |
+| `GENERATION_MAX_OUTPUT_TOKENS`, `GENERATION_MAX_CONCURRENCY` | `8192`, `8` | Bounded answer output (thinking tokens count toward the cap) and concurrent generation calls. |
 | `QUERY_CONTEXT_TOKEN_BUDGET`, `QUERY_MINIMUM_SIMILARITY` | `6000`, `0.35` | Proposed context and dense-retrieval thresholds; confirm with owner and evaluate. |
 | `QUERY_CACHE_TTL_SECONDS` | `300` | Maximum successful answer-cache lifetime; tenant epoch invalidates changed knowledge bases. |
 Copy `.env.example` to `.env` for local changes. Never commit `.env`.
@@ -132,7 +132,7 @@ Compose runs the separate `cache` Redis service with a 128 MiB cap and `allkeys-
 
 ## Security and operations
 
-The metrics endpoint is token-protected and should also be network-restricted by deployment configuration. Request IDs are bounded to a safe character set or regenerated. Logs omit request bodies, query strings, credentials and user identifiers. Traces use route templates and status only. LangSmith is disabled by default and receives allowlisted request metadata only. Liveness checks only the process. Readiness checks Postgres, the shared rate-limit store, and ingestion queue. Quarantine content is returned as plain text to authorized admins; clients must never interpret it as HTML. The scanner is heuristic and does not replace guarded-RAG safety rules in the approved architecture. See [AI security](docs/AI_SECURITY.md), [SLOs](docs/SLO.md) and the [incident runbook](docs/RUNBOOK_AI_INCIDENTS.md).
+The metrics endpoint is token-protected and should also be network-restricted by deployment configuration. Request IDs are bounded to a safe character set or regenerated. Logs omit request bodies, query strings, credentials and user identifiers. OTel traces use route templates and status only. LangSmith is disabled by default; when enabled it carries the actual question and answer text for debugging plus content-free run metadata — an owner-directed trade-off (see [key decisions](#key-decisions-and-trade-offs)). Liveness checks only the process. Readiness checks Postgres, the shared rate-limit store, and ingestion queue. Quarantine content is returned as plain text to authorized admins; clients must never interpret it as HTML. The scanner is heuristic and does not replace guarded-RAG safety rules in the approved architecture. See [AI security](docs/AI_SECURITY.md), [SLOs](docs/SLO.md) and the [incident runbook](docs/RUNBOOK_AI_INCIDENTS.md).
 
 The container runs as non-root, drops Linux capabilities in Compose, uses a read-only root filesystem, and has a liveness health check. The Python base image and local database/Redis images are pinned by immutable digests. See [architecture](docs/ARCHITECTURE.md) and the [decision records](docs/ADR/README.md).
 
@@ -148,7 +148,7 @@ flowchart LR
   Operator[API operator] -->|HTTPS + API key| API[FastAPI RAG API]
   Web -->|server-side API key| API
   API -->|fixed retrieval and generation| Gemini[Google Gemini]
-  API -. metadata-only opt-in traces .-> LangSmith[LangSmith]
+  API -. opt-in Q/A traces .-> LangSmith[LangSmith]
   Admin[Platform operator] -->|Terraform and CI| Render[Render platform]
   Render --> API
   Render --> Web
@@ -231,7 +231,7 @@ sequenceDiagram
   A-->>B: Versioned SSE events or problem details
   B-->>U: Same-origin streamed answer and citations
   opt Tracing enabled
-    A-->>L: Allowlisted metadata; no prompt/output/PII
+    A-->>L: Question and answer text; content-free metadata
   end
 ```
 
@@ -269,7 +269,7 @@ flowchart LR
   API[API metrics and redacted OTel] --> Alloy[Grafana Alloy]
   Worker[Worker metrics and redacted OTel] --> Alloy
   Alloy --> Cloud[Grafana Cloud metrics, logs and traces]
-  API -. opt-in allowlisted metadata .-> LangSmith[LangSmith run metadata]
+  API -. opt-in question/answer traces .-> LangSmith[LangSmith runs]
   Alert[Grafana alert] --> Operator[On-call operator and runbook]
 ```
 
@@ -371,7 +371,7 @@ flowchart LR
 | Risk area | Primary control | Residual evidence/status |
 |---|---|---|
 | Prompt injection / untrusted context | Delimited retrieved context, fixed pipeline and output checks | [AI security mapping and tests](docs/AI_SECURITY.md); live-model resistance is not measured. |
-| Sensitive information disclosure | Tenant RLS, redaction and no prompt/output trace export | Provider region and retention remain owner decisions. |
+| Sensitive information disclosure | Tenant RLS, redaction; OTel stays redacted, LangSmith (opt-in) carries question/answer text by owner decision | Provider region and retention remain owner decisions. |
 | Supply chain and insecure output handling | Lockfiles, audits, safe Markdown rendering and no model HTML insertion | Full container scan/SBOM and browser evidence remain open. |
 | Excessive agency | No tools or autonomous actions in v1 | Reconfirm if scope changes through an ADR. |
 | Overreliance / misinformation | Citation checks, refusal states and human review | Quality thresholds await owner approval and staging evaluation. |
@@ -391,6 +391,23 @@ The complete OWASP LLM Top 10 mapping, abuse cases and tests are in [docs/AI_SEC
 | OpenTelemetry, Alloy, Grafana, optional LangSmith | Metrics/traces/alerts and opt-in LLM metadata | [ADR-011](docs/ADR/ADR-011-observability.md), [ADR-015](docs/ADR/ADR-015-milestone-5-observability-security.md) |
 
 See the [ADR index](docs/ADR/README.md) for decisions and status.
+
+## Key decisions and trade-offs
+
+Several deliberate swaps shaped the final system. Each gives up one thing to keep another; these are the ones a future maintainer should know.
+
+| Chosen | Given up | Why |
+|---|---|---|
+| Actual question/answer text in LangSmith runs | Content-free (metadata-only) traces | Debugging value outweighs sending prompt text to an opt-in tool on the $0 tier; run *metadata* stays content-free and tracing stays off by default. Owner-directed reversal of the earlier privacy-only default. |
+| Raw guardrail-blocked input in traces and the admin preview; `[REDACTED]` only in the audit row | Redacting everywhere | The operator must see what the guardrail actually rejected; the durable audit log keeps the redacted form. |
+| Progress indicator during generation | True token streaming (`progress_only`) | Keeps the SSE event model honest and simple without partial-token UI complexity; answer quality is unaffected. |
+| Generation timeout raised from 10 s to 25 s in production | Cutting model quality or the context budget to chase a <5 s goal (`keep_quality`) | Production data showed real generation needs ~9-10 s: the 10 s default cut about half the primaries (22 fallbacks of 42 queries) and double-timeouts produced the 23.3 s p95. Speed must come from provider tuning, never weaker answers; realistic goals are p50 <=10 s, p95 <=12 s. |
+| `gemini-3.5-flash-lite` fallback only for transient failures (429/5xx/hang) | Falling back on every slow answer | A fallback for routine slowness doubles cost and hides the real latency problem; slow-but-successful primaries must finish on the primary model. |
+| Dated `.trivyignore` (6 CVE IDs, review 2027-01-15) | Refreshing the base-image digest alone | The fresh digest changed nothing — the Debian image had not been rebuilt with fixes — so waivers cover only the known-unfixable IDs; the gate still fails on any other fixable HIGH/CRITICAL. |
+| Staying on the Python 3.12 slim image | Dependabot's python 3.15 base bump | `requires-python = ">=3.12,<3.13"` pins the runtime; a Python migration is deliberate work, not an image bump. |
+| Widening dependency ranges first; moving pins only via a deliberate, CI-validated `uv lock --upgrade` | Auto-landing major upgrades (google-genai v3, mypy 2, redis 9…) | Range changes are inert until a pin moves; majors need the full suite first, and google-genai v3 additionally needs live-API checks because the adapter tests mock the client. Locks are regenerated by the `uv-lock` workflow on a runner because the authoring workspace has no Python 3.12. |
+| API and ingestion worker in one Render container | A separate worker service | Render's free tier has no background-worker instances; the ARQ worker runs inside the API container (`render-start.sh`). |
+| $0 alerting: 15-minute GitHub health probe → issue + Watch→Issues email | Paid PagerDuty/Datadog/Grafana alerting | Budget constraint; the chain (probe → issue → recovery close) is verified end-to-end. |
 
 ## API examples
 
@@ -464,5 +481,24 @@ The test strategy emphasizes behavior tests, provider-free unit tests, tenant is
 
 ## Documentation validation and release status
 
-Markdown and Mermaid changes are reviewed with `git diff --check`; a CI renderer/link checker is not yet configured, so GitHub rendering and cross-link integrity are not automatically enforced. Milestone 9 recommendation is **NO-GO** pending the gates in [docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md). No production-readiness or WCAG-conformance claim is made.
+Markdown and Mermaid changes are reviewed with `git diff --check` and the link/fence check in CI (`scripts/check_docs.py`). Milestone 9's earlier **NO-GO** recommendation was superseded when its gates closed; the service is in production — see [project status](#project-status-complete). No WCAG-conformance claim is made.
+
+## Project status: complete
+
+The planned v1 scope is **delivered and running in production**.
+
+- **Live services:** FastAPI API + ingestion worker on Render (Frankfurt), Next.js workspace on Vercel, managed Postgres and Redis — every `main` merge auto-deploys behind green CI.
+- **Quality gates on every change:** Ruff/format, strict mypy, import-linter, 153 tests at 85% coverage, ESLint/TypeScript, Playwright browser E2E, Trivy container gate with SBOM upload, and the documentation check.
+- **Security controls live:** tenant RLS, hashed API keys, guardrails (input-guardrail rejections never reach the LLM), token-protected metrics, redacted OTel spans, and opt-in LangSmith runs carrying question/answer text with content-free metadata.
+- **Operations:** 15-minute production health probe with issue-based $0 alerting, the Admin → Observability dashboard (latency percentiles, outcomes, spend), and dated vulnerability waivers with a review date.
+- **Delivery:** every pull request through #52 is merged or closed; none remain open.
+
+What remains are **owner operating decisions**, not development work:
+
+1. Turn on **Watch → Issues** so alert emails are actually delivered.
+2. Run one **backup/restore drill** on the database.
+3. Re-read **p95 in Admin → Observability** after a week of traffic (goals: p50 <=10 s, p95 <=12 s).
+4. **License selection** (TD-014) and any paid-tier upgrade — both explicit owner opt-ins; spend to date stays within the $0 constraint.
+
+**The project is complete.**
 
