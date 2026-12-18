@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from dataclasses import asdict
 from typing import Annotated, cast
 from uuid import UUID
@@ -96,8 +96,28 @@ def _event(name: str, request_id: str, **payload: object) -> bytes:
     return f"event: {name}\ndata: {encoded}\n\n".encode()
 
 
+async def _interleave_stage_events(
+    task: asyncio.Task[QueryResultRecord],
+    stage_queue: asyncio.Queue[bytes],
+) -> AsyncIterator[bytes]:
+    """Yield mid-pipeline progress events until the answer task finishes."""
+    while not task.done():
+        getter: asyncio.Task[bytes] = asyncio.create_task(stage_queue.get())
+        done, _ = await asyncio.wait({task, getter}, return_when=asyncio.FIRST_COMPLETED)
+        if getter in done:
+            yield getter.result()
+        else:
+            getter.cancel()
+    while not stage_queue.empty():
+        yield stage_queue.get_nowait()
+
+
 async def _run_query(
-    request: Request, body: QueryInput, principal: Principal, service: QueryApplication
+    request: Request,
+    body: QueryInput,
+    principal: Principal,
+    service: QueryApplication,
+    on_stage: Callable[[str], None] | None = None,
 ) -> QueryResultRecord:
     try:
         return await service.answer(
@@ -110,6 +130,7 @@ async def _run_query(
             filters=body.filters,
             debug=body.debug and principal.role == Role.ADMIN,
             conversation_id=body.conversation_id,
+            on_stage=on_stage,
         )
     except QueryValidationError as exc:
         raise ProblemException(
@@ -179,8 +200,20 @@ async def query(
             request_id,
             collection_ids=[str(item) for item in body.collection_ids],
         )
+        stage_queue: asyncio.Queue[bytes] = asyncio.Queue()
+
+        def on_stage(name: str) -> None:
+            stage_queue.put_nowait(_event(name, request_id))
+
         try:
-            result = await _run_query(request, body, principal, service)
+            task = asyncio.create_task(
+                _run_query(request, body, principal, service, on_stage=on_stage)
+            )
+            # Surface mid-pipeline progress (e.g. generation_started) while the
+            # answer is still being produced, without polling.
+            async for progress in _interleave_stage_events(task, stage_queue):
+                yield progress
+            result = task.result()
             await _persist_exchange(request, body, principal, result)
             output = _output(result, body.debug and principal.role == Role.ADMIN)
             yield _event("citations", request_id, citations=output["citations"])

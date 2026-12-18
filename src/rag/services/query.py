@@ -9,6 +9,7 @@ import re
 import secrets
 import time
 import unicodedata
+from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import asdict, replace
 from uuid import UUID
@@ -163,6 +164,7 @@ class QueryService:
         filters: dict[str, str | int | float | bool],
         debug: bool = False,
         conversation_id: UUID | None = None,
+        on_stage: Callable[[str], None] | None = None,
     ) -> QueryResultRecord:
         started = time.perf_counter()
         normalized_question, input_refusal, guardrails_ms = await self._apply_input_policy(
@@ -287,6 +289,8 @@ class QueryService:
                 answer=self._output_text(result),
             )
             return result
+        if on_stage is not None:
+            on_stage("generation_started")
         (
             result,
             input_tokens,

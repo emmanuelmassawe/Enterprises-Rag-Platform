@@ -33,6 +33,9 @@ class _Query:
         self.refuse = refuse
 
     async def answer(self, **kwargs: object) -> QueryResultRecord:
+        on_stage = kwargs.get("on_stage")
+        if callable(on_stage) and not self.refuse:
+            on_stage("generation_started")
         return QueryResultRecord(
             answer="" if self.refuse else "The policy allows leave.",
             citations=()
@@ -89,8 +92,7 @@ def test_req_fr_qry_003_sse_obeys_event_order_and_one_terminal_event() -> None:
         line.removeprefix("event: ") for line in text.splitlines() if line.startswith("event: ")
     ]
     assert response.headers["content-type"].startswith("text/event-stream")
-    assert event_names[0] == "retrieval_started"
-    assert event_names[1] == "citations"
+    assert event_names[:3] == ["retrieval_started", "generation_started", "citations"]
     assert event_names[-1] == "done"
     assert event_names.count("done") + event_names.count("error") == 1
     assert '"contract_version":"rag.query.v1"' in text

@@ -27,6 +27,7 @@
                    "scope":  "Jibu kutoka",
                    "allCollections":  "Chagua mikusanyiko",
                    "retrieving":  "Inatafuta ushahidi unaofaa…",
+                   "generating":  "Inatengeneza jibu…",
                    "streaming":  "Inaandika jibu lenye marejeo…",
                    "insufficient":  "Ushahidi katika vyanzo vilivyochaguliwa hautoshi kutoa jibu la uhakika.",
                    "refused":  "Ombi hili halikuweza kujibiwa kwa usalama.",
