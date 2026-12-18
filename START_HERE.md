@@ -6,6 +6,7 @@ Kifurushi hiki kina kila kitu cha kumwezesha Codex kutengeneza RAG ya production
 
 | Faili | Kazi |
 |---|---|
+| `docs/PROJECT_STATUS.md` | **Hali ya sasa ya mradi** (2026-12): kilichokamilika, gates, na orodha ya kile cha kufanya ili kukamilisha. Anza hapa ukisoma hali. |
 | `AGENTS.md` | Kanuni fupi za kudumu. Codex anazisoma kiotomatiki kila kikao. |
 | `docs/BRIEF.md` | Maelekezo kamili ya mradi (usalama, Redis, LangSmith, Grafana, UI, production-readiness). |
 | `docs/OWNER_DECISIONS.md` | Maswali unayopaswa kujibu **kabla** ya kuanza. |
