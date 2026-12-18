@@ -8,7 +8,10 @@ name: production-health-alert
 
 on:
   schedule:
-    - cron: "7,22,37,52 * * * *"
+    # Every 10 minutes, not 15: Render's free tier sleeps after 15 minutes
+    # idle, and a probe gap of exactly 15 minutes means every other run hits
+    # a cold start. 10-minute activity keeps the instance awake.
+    - cron: "3,13,23,33,43,53 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -33,7 +36,10 @@ jobs:
         run: |
           failed=""
           for path in /healthz /readyz; do
-            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 45 "$API_BASE$path" || echo 000)
+            # 90s, not 45s: the deployment guide documents ~50s cold starts on
+            # the free tier, so a 45s budget turned every post-sleep probe into
+            # a false alarm (curl prints 000 itself on timeout).
+            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 90 "$API_BASE$path" || true)
             echo "$path -> $code"
             if [ "$code" != "200" ]; then
               failed="$failed $path=$code"
