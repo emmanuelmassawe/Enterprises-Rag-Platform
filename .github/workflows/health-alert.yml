@@ -21,6 +21,10 @@ jobs:
     timeout-minutes: 5
     env:
       GH_TOKEN: ${{ github.token }}
+      # No checkout step in this workflow, so gh gets the repository from
+      # GH_REPO; without it every gh call fails to resolve the repo and the
+      # recovery/alert steps die even when the probe itself passed.
+      GH_REPO: ${{ github.repository }}
       API_BASE: https://rag-api-591q.onrender.com
       LABEL: production-alert
     steps:
