@@ -216,6 +216,13 @@ jobs:
         working-directory: web
         run: npm ci --ignore-scripts
 
+      - name: Prepare least-privilege runtime role
+        run: >-
+          docker exec "${{ job.services.postgres.id }}" psql -U rag_migrator -d enterprise_rag
+          -v ON_ERROR_STOP=1
+          -c "CREATE ROLE rag_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+          GRANT CONNECT ON DATABASE enterprise_rag TO rag_runtime"
+
       - name: Apply schema
         run: uv run alembic upgrade head
 
