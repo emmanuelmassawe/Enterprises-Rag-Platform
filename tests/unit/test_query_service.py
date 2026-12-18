@@ -502,7 +502,8 @@ async def test_sensitive_input_block_mode_never_calls_provider() -> None:
 
 @pytest.mark.asyncio
 async def test_canary_and_secret_output_are_blocked() -> None:
-    service, _, generator, _ = _service()
+    tracer = _Tracer()
+    service, _, generator, _ = _service(tracer=tracer)
     tenant_id, key_id = uuid4(), uuid4()
     result = await service.answer(
         tenant_id=tenant_id,
@@ -528,6 +529,11 @@ async def test_canary_and_secret_output_are_blocked() -> None:
     )
     assert leaked.refusal is not None
     assert leaked.refusal["code"] == "output_scan_blocked"
+    trace = tracer.runs[-1]
+    assert trace["outcome"] == "refused"
+    assert trace["refusal_code"] == "output_scan_blocked"
+    assert trace["guardrail"] == "output"
+    assert trace["question"] == "leave policy?"
 
 
 @pytest.mark.asyncio
@@ -661,8 +667,10 @@ async def test_blocked_trace_carries_guardrails_timing_and_reason() -> None:
     trace = tracer.runs[-1]
     assert trace["outcome"] == "blocked"
     assert trace["refusal_code"] == "sensitive_input_blocked"
+    assert trace["guardrail"] == "input"
     assert trace["cost_usd"] == 0.0
-    assert trace["question"] == "[REDACTED]"
+    # The trace shows the exact rejected input (the audit row stays redacted).
+    assert trace["question"] == "Contact person@example.test"
     assert trace["answer"] == "Remove personal or credential information and try again."
     assert isinstance(trace["guardrails_ms"], int)
     assert "retrieval_ms" not in trace
