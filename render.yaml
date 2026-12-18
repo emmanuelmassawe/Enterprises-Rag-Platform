@@ -20,6 +20,14 @@ envVarGroups:
         value: development
       - key: LOG_LEVEL
         value: INFO
+      # Primary generation normally needs ~9-10s (thinking + structured
+      # output on the 6k context budget). The 10s default cut roughly half
+      # of the primaries, and a second 10s cut on the fallback produced the
+      # ~23s p95 tail plus the unavailable runs. 25s lets the primary
+      # finish; the fallback model stays reserved for true transient
+      # failures (429/5xx/hangs), not for routine slow answers.
+      - key: GENERATION_TIMEOUT_SECONDS
+        value: "25"
       - key: RELEASE_VERSION
         value: render-free-blueprint
       # Local blob backend on the container filesystem. Uploaded PDFs are lost
