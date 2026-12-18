@@ -10,7 +10,8 @@ async function login(page: Page): Promise<void> {
   await page.goto("/en/login");
   await page.getByTestId("e2e-email").fill("admin@e2e.test");
   await page.getByTestId("e2e-submit").click();
-  await expect(page).toHaveURL(/\/en\/?$/);
+  // Lands on the workspace root ("/en" or the unprefixed "/"), never login.
+  await expect(page).toHaveURL(/\/(en)?\/?$/);
   await expect(page.getByPlaceholder(COMPOSER)).toBeVisible();
 }
 

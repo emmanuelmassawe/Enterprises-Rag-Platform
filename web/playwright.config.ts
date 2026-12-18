@@ -32,7 +32,10 @@ export default defineConfig({
       timeout: 120_000,
     },
     {
-      command: "npm run dev",
+      // Plain `next dev` binds localhost only: the package script pins
+      // --hostname 0.0.0.0 for containers, and NextAuth would then derive
+      // redirect URLs from 0.0.0.0, splitting the session cookie's host.
+      command: "npx next dev",
       url: "http://localhost:3000/en/login",
       reuseExistingServer: !process.env.CI,
       timeout: 180_000,
