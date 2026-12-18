@@ -40,6 +40,33 @@ def _refusal_stage(outcome: str, code: str) -> str:
     return ""
 
 
+def _root_io(metadata: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Root run content: the question asked and the answer (or rejection) given."""
+    inputs: dict[str, Any] = {}
+    if "question" in metadata:
+        inputs["question"] = metadata["question"]
+    outputs: dict[str, Any] = {}
+    for key in ("answer", "refusal_code", "rejected_output"):
+        if key in metadata:
+            outputs[key] = metadata[key]
+    return inputs, outputs
+
+
+def _stage_io(stage: str, metadata: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Stage content: guardrails show the checked input and its verdict."""
+    inputs: dict[str, Any] = {}
+    outputs: dict[str, Any] = {}
+    if stage in {"guardrails", "generation"} and "question" in metadata:
+        inputs["question"] = metadata["question"]
+    if stage == "generation" and "answer" in metadata:
+        outputs["answer"] = metadata["answer"]
+    if stage == "guardrails":
+        outputs["verdict"] = "blocked" if metadata.get("outcome") == "blocked" else "passed"
+    if stage in {"guardrails", "generation"} and "rejected_output" in metadata:
+        outputs["rejected_output"] = metadata["rejected_output"]
+    return inputs, outputs
+
+
 def _stage_details(stage: str, metadata: dict[str, Any]) -> dict[str, Any]:
     """Stage-specific content-free metadata (tokens, cost, guardrail reason)."""
     details: dict[str, Any] = {}
@@ -151,6 +178,7 @@ class LangSmithTracer(LLMTracer):
                 "collection_refs",
                 "question",
                 "answer",
+                "rejected_output",
             }
         }
         if secrets.randbelow(1_000_000) >= int(self._sample_rate * 1_000_000):
@@ -207,14 +235,7 @@ class LangSmithTracer(LLMTracer):
             "refusal_code",
             "guardrail",
         )
-        root_inputs: dict[str, Any] = {}
-        if "question" in metadata:
-            root_inputs["question"] = metadata["question"]
-        root_outputs: dict[str, Any] = {}
-        if "answer" in metadata:
-            root_outputs["answer"] = metadata["answer"]
-        if "refusal_code" in metadata:
-            root_outputs["refusal_code"] = metadata["refusal_code"]
+        root_inputs, root_outputs = _root_io(metadata)
         self._client.create_run(
             id=root_id,
             name="rag.query",
@@ -240,13 +261,7 @@ class LangSmithTracer(LLMTracer):
                 "duration_ms": int(stage_ms),
             }
             stage_metadata.update(_stage_details(stage, metadata))
-            stage_inputs: dict[str, Any] = {}
-            stage_outputs: dict[str, Any] = {}
-            if stage == "generation":
-                if "question" in metadata:
-                    stage_inputs["question"] = metadata["question"]
-                if "answer" in metadata:
-                    stage_outputs["answer"] = metadata["answer"]
+            stage_inputs, stage_outputs = _stage_io(stage, metadata)
             self._client.create_run(
                 id=uuid.uuid5(root_id, stage),
                 parent_run_id=root_id,

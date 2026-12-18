@@ -299,6 +299,7 @@ class QueryService:
             generation_model,
             fallback_used,
             generation_timings,
+            rejected_output,
         ) = await self._generate_or_raise(
             normalized_question,
             selected,
@@ -336,6 +337,7 @@ class QueryService:
                 "retrieval_ms": retrieval_ms,
                 **generation_timings,
             },
+            rejected_output=rejected_output,
         )
         if use_cache and result.refusal is None:
             await self._cache_set(tenant_id, cache_key, result)
@@ -439,7 +441,9 @@ class QueryService:
         tenant_id: UUID,
         key_id: UUID,
         started: float,
-    ) -> tuple[QueryResultRecord, int, int, str | None, str | None, bool, dict[str, int]]:
+    ) -> tuple[
+        QueryResultRecord, int, int, str | None, str | None, bool, dict[str, int], str | None
+    ]:
         try:
             return await self._generate_result(
                 question, chunks, request_id, str(tenant_id), str(key_id)
@@ -486,6 +490,7 @@ class QueryService:
         collection_ids: list[UUID],
         finish_reason: str | None,
         timings: dict[str, int] | None = None,
+        rejected_output: str | None = None,
     ) -> None:
         final_outcome = "refused" if result.refusal else "answered"
         refusal_code = str(result.refusal["code"]) if result.refusal else None
@@ -521,6 +526,7 @@ class QueryService:
                 guardrail=guardrail,
                 question=question,
                 answer=self._output_text(result),
+                rejected_output=rejected_output,
             )
             raise
         self._trace_run(
@@ -540,6 +546,7 @@ class QueryService:
             guardrail=guardrail,
             question=question,
             answer=self._output_text(result),
+            rejected_output=rejected_output,
         )
 
     def _trace_run(
@@ -561,6 +568,7 @@ class QueryService:
         guardrail: str | None = None,
         question: str | None = None,
         answer: str | None = None,
+        rejected_output: str | None = None,
     ) -> None:
         """Queue run metadata; tracer failures cannot delay the answer."""
         duration = max(0, time.perf_counter() - started)
@@ -605,6 +613,8 @@ class QueryService:
             metadata["question"] = question
         if answer is not None:
             metadata["answer"] = answer
+        if rejected_output is not None:
+            metadata["rejected_output"] = rejected_output
         if timings:
             metadata.update(timings)
         self._tracer.record_run(metadata)
@@ -743,7 +753,9 @@ class QueryService:
         request_id: str,
         tenant_id: str,
         key_id: str,
-    ) -> tuple[QueryResultRecord, int, int, str | None, str | None, bool, dict[str, int]]:
+    ) -> tuple[
+        QueryResultRecord, int, int, str | None, str | None, bool, dict[str, int], str | None
+    ]:
         boundary = self._boundary(question, chunks)
         user_content = self._user_content(question, chunks, boundary)
         try:
@@ -759,6 +771,7 @@ class QueryService:
         except Exception as exc:
             raise QueryUnavailable("generation_unavailable") from exc
         citation_started = time.perf_counter()
+        rejected_output: str | None = None
         if generated.refusal_code is not None or not generated.claims:
             code = (
                 "policy_refusal"
@@ -775,6 +788,7 @@ class QueryService:
         else:
             joined_output = "\n".join(claim.text for claim in generated.claims)
             if self._canary_token in joined_output:
+                rejected_output = joined_output
                 emit_canary_leak(tenant_id=tenant_id, key_id=key_id, request_id=request_id)
                 result = self._refusal(
                     "output_scan_blocked",
@@ -784,6 +798,7 @@ class QueryService:
                     generated.output_tokens,
                 )
             elif contains_sensitive(joined_output):
+                rejected_output = joined_output
                 emit_security_event(
                     "sensitive_output",
                     "blocked",
@@ -811,6 +826,7 @@ class QueryService:
                 "generation_ms": generation_ms,
                 "citation_ms": int((time.perf_counter() - citation_started) * 1_000),
             },
+            rejected_output,
         )
 
     def _cache_key(
