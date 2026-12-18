@@ -1,16 +1,20 @@
 # Known findings in the official python:3.12-slim-bookworm base image.
 #
-# Debian shipped fixed package versions (util-linux 2.38.1-5+deb12u4,
-# pam 1.5.2-6+deb12u3, glibc 2.36-9+deb12u15) but Docker has not rebuilt
-# the image with them yet (verified 2026-12-18 via the current
+# Debian has published fixed package versions (util-linux, pam, glibc,
+# zlib, shadow, zstd — see IDs below) but Docker has not rebuilt the
+# image with them yet (verified 2026-12-18 against the current
 # python:3.12-slim-bookworm digest). The runtime image does not expose
-# PAM/login or mount utilities; glibc is inherited by every process, so
-# these stay visible here rather than being silently dropped.
+# PAM/login or mount utilities; zlib/zstd/glibc are inherited by every
+# process, so these stay visible here rather than being silently dropped.
 #
 # The Trivy gate in CI still fails on every OTHER fixable HIGH/CRITICAL
-# finding. Dependabot rotates the base digest weekly — when a rebuild
-# ships the fixed versions these entries stop matching; delete them at
-# that point (next review: 2027-01-15).
+# finding — including anything the vulnerability database adds later.
+# Dependabot rotates the base digest weekly; when a rebuild ships the
+# fixed versions these entries stop matching and should be deleted
+# (next review: 2027-01-15).
 CVE-2026-53613
 CVE-2025-6020
 CVE-2026-136270
+CVE-2026-85091
+CVE-2026-150246
+CVE-2026-124851
