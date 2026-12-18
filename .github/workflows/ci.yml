@@ -168,7 +168,11 @@ jobs:
               print("Trivy: no fixable HIGH or CRITICAL findings.")
               sys.exit(0)
           for result in findings[:30]:
-              message = str(result.get("message", {}).get("text", "finding"))[:400]
+              # Annotations are single-line: keep the full trivy message
+              # (package, fixed-in, CVE ids) on one line.
+              message = " · ".join(
+                  str(result.get("message", {}).get("text", "finding")).splitlines()
+              )[:600]
               locations = result.get("locations") or [{}]
               uri = (
                   locations[0]
@@ -317,3 +321,11 @@ jobs:
           name: playwright-report
           path: web/playwright-report
           retention-days: 7
+
+      # TEMPORARY (removed once the Dockerfile digest is refreshed): publish
+      # the current multi-arch digest of the slim base image as an annotation
+      # so it can be read back through the checks API.
+      - name: TEMP publish base image digest
+        run: |
+          digest=$(docker manifest inspect python:3.12-slim-bookworm -v | python3 -c "import json,sys; print(json.load(sys.stdin)['Descriptor']['digest'])")
+          echo "::notice title=base-image-digest::$digest"
