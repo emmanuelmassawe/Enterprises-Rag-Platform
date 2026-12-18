@@ -86,14 +86,14 @@
 
 ## 3. Haijakamilika — wapi tuizingatie (kwa mpango)
 
-### P0 — hatari halisi za production (zihitaji uamuzi/wewe, si code nyingi)
-1. **Hakuna alerting** — hakuna anayelipwa kulijua API imeanguka (Render free=alert za deploy pekee; LangSmith free=hakuna alerts).
-   - **$0:** (a) tumia barua pepe za Render za deploy failures + ukague LangSmith/logs mara kwa wiki; au (b) chagua uptime-monitor ya bure (mfano UptimeRobot) — **inahitaji akaunti yako**.
-   - Niko tayari kuweka **CI/gharama budget check** au **kijenge script ya ukaguzi wa kila wiki** ukiomba.
-2. **Backup restore drill (TD-004)** — Supabase inahifadhi kila siku **lakini haijajaribiwa kurudisha**.
+### P0 — hatari halisi za production
+1. **Alerting — ✅ IMEKAMILIKA (PR #31):** `.github/workflows/health-alert.yml` hupima `/health` + `/ready` ya production kila dakika15; ikishindwa hufungua (au kutoa comment kwenye) issue ya kudumu `production-alert`, na ukirejesha hujifunga yenyewe. Render bado hutuma barua pepe za kushindwa kwa deploy.
+   - **Hatua ya wewe (mara moja, dakika2):** weka repo hii kwenye **Watch → Custom → Issues** ili barua pepe za GitHub zifike kwako (alert za GitHub Actions si default).
+   - *Kilichokubaliwa:* hakuna threshold alerts za metrikasi (Datadog/Grafana ni behind $0).
+2. **Backup restore drill (TD-004)** — Supabase inahifadhi kila siku **lakini haijajaribiwa kurudisha**. *(bado wewe)*
    - **Hatua ya wewe (~1 saa):** Supabase Dashboard → Backups → jaribu restore kwenye project ya majaribio au anza upya DB ya testi; andika matokeo.
-3. **Hakuna load baseline (TD-003)** — hatujui p95 ya traffic halisi.
-   - **$0:** LangSmith ina `duration_ms` ya kila stage (siku14) — naweza **kukusanya na kukupatia jedwali la latencies** kila wiki; load test (k6) inahitaji target ya kujaribu.
+3. **Load/latency baseline — ✅ IMEKAMILIKA (PR #31):** kila query sasa hurekodi `retrieval_ms` na `generation_ms` (migration `c9f5e2a71d84`), na admin → Observability inaonyesha **p50/p95 kwa stage** (retrieval, generation) pamoja na jumla — baseline inajijenga kutoka traffic halisi.
+   - **Hatua ya wewe:** fungua Admin → Observability baada ya wiki1 na nipe namba za p50/p95 ili zichapishwe kwenye jedwali la baseline hapa. *Kilichokubaliwa:* hakuna load test ya k6 bado (inahitaji malighafi ya kujaribu).
 
 ### P1 — ukaguzi wa ubora (niko tayari kufanya)
 4. **Staging = hakuna (TD-002)** — kila kitu kwenda production moja kwa moja; kinga = CI + preview + tests. *Imekubaliwa kwa $0* — ipo kwenye "accepted tradeoffs".
@@ -109,14 +109,14 @@
 
 ## 4. Mpango wa ukamilishaji (mpangilio unaopendekezwa)
 
-| # | Hatua | Mhusika | Muda |
-|---|---|---|---|
-| 1 | Backup restore drill + andika RTO/RPO | Wewe (nitasaidia hatua kwa hatua) | ~1 saa |
-| 2 | Chagua mfumo wa alert ($0): Render emails + wiki-aguzi, AU uptime monitor bure | Wewe (chagua) | dakika15 |
-| 3 | Nikukusanyie latencies kutoka LangSmith (p50/p95 kwa stage) | Mimi | ~wiki1 |
-| 4 | E2E smoke test (Playwright) + kuiongeza CI | Mimi | PR1 |
-| 5 | Kusasisha TECH_DEBT/PRODUCTION_READINESS na ushahidi wa sasa | Mimi | PR1 |
-| 6 | Load test fupi (k6) dhidi ya endpoint ya majaribio | Pamoja | baada ya2–3 |
+| # | Hatua | Hali |
+|---|---|---|
+| 1 | Backup restore drill + andika RTO/RPO | ⬜ Wewe (~1 saa) — hatua zipo P0 #2 |
+| 2 | Alerting | ✅ **Imekamilika (PR #31)** — health-probe cron + issue alerts; wewe weka Watch→Issues |
+| 3 | Latency baseline (p50/p95 kwa stage) | ✅ **Imekamilika (PR #31)** — metrics live kwenye Admin→Observability; wewe nipe namba baada ya wiki1 |
+| 4 | E2E smoke test (Playwright) + CI | ⬜ Mimi — PR ifuatao |
+| 5 | Kusasisha TECH_DEBT/PRODUCTION_READINESS na ushahidi wa sasa | ⬜ Mimi — baada ya E2E |
+| 6 | Load test fupi (k6) dhidi ya endpoint ya majaribio | ⬜ Pamoja — baada ya2–3 |
 
 ---
 

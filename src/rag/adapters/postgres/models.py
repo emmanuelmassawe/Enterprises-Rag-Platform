@@ -314,6 +314,8 @@ class QueryLog(TenantRow, Base):
     question: Mapped[str] = mapped_column(Text, nullable=False)
     retrieved_ids: Mapped[list[str]] = mapped_column(JSONB, nullable=False, server_default="[]")
     latency_ms: Mapped[int | None] = mapped_column(Integer)
+    retrieval_ms: Mapped[int | None] = mapped_column(Integer)
+    generation_ms: Mapped[int | None] = mapped_column(Integer)
     input_tokens: Mapped[int | None] = mapped_column(Integer)
     output_tokens: Mapped[int | None] = mapped_column(Integer)
     outcome: Mapped[str | None] = mapped_column(String(16))

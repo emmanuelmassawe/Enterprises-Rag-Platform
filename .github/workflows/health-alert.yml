@@ -1,0 +1,68 @@
+name: production-health-alert
+
+# $0 alerting: every 15 minutes a GitHub-hosted runner probes the live
+# production API. A failure opens (or comments on) a persistent
+# `production-alert` issue; the next success closes it with a recovery
+# note. Watch the repository (Watch → Custom → Issues) to receive these
+# by email — actions-created issues do not notify by default.
+
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      API_BASE: https://rag-api-591q.onrender.com
+      LABEL: production-alert
+    steps:
+      - name: Probe production health endpoints
+        id: probe
+        run: |
+          failed=""
+          for path in /health /ready; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 45 "$API_BASE$path" || echo 000)
+            echo "$path -> $code"
+            if [ "$code" != "200" ]; then
+              failed="$failed $path=$code"
+            fi
+          done
+          if [ -n "$failed" ]; then
+            echo "status=failed" >> "$GITHUB_OUTPUT"
+            echo "detail=$failed" >> "$GITHUB_OUTPUT"
+          else
+            echo "status=ok" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Open or update the alert issue
+        if: steps.probe.outputs.status == 'failed'
+        env:
+          DETAIL: ${{ steps.probe.outputs.detail }}
+        run: |
+          gh label create "$LABEL" --color B60205 --description "Live production health probe failure" || true
+          existing=$(gh issue list --label "$LABEL" --state open --json number --jq '.[0].number // empty')
+          stamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "Still failing at $stamp:$DETAIL"
+          else
+            gh issue create \
+              --title "Production API health probe failing" \
+              --label "$LABEL" \
+              --body "The scheduled health probe failed at $stamp.\n\nFailed endpoints:$DETAIL\n\nProbe source: \`production-health-alert\` workflow. This issue closes automatically when the probe next succeeds."
+          fi
+
+      - name: Close the alert on recovery
+        if: steps.probe.outputs.status == 'ok'
+        run: |
+          existing=$(gh issue list --label "$LABEL" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue close "$existing" --comment "Recovered: all health endpoints returned 200 at $(date -u +%Y-%m-%dT%H:%M:%SZ)."
+          fi

@@ -641,6 +641,12 @@ async def test_success_records_actual_model_and_fallback_in_audit_and_trace() ->
     assert last["outcome"] == "answered"
     assert last["model"] == "gemini-3.8-flash"
     assert last["fallback_used"] is True
+    # Stage timings reach the audit row so the admin latency baseline can
+    # report retrieval and generation percentiles separately.
+    assert isinstance(last["retrieval_ms"], int)
+    assert isinstance(last["generation_ms"], int)
+    assert last["retrieval_ms"] >= 0
+    assert last["generation_ms"] >= 0
     trace = tracer.runs[-1]
     assert trace["model"] == "gemini-3.8-flash"
     assert trace["fallback"] is True

@@ -10,7 +10,7 @@ import { apiFetch, idempotencyKey, type Page } from "@/lib/api";
 type QuarantineItem = { chunk_id: string; document_id: string; page: number | null; reason_codes: string[]; created_at: string; plain_text: string };
 type ApiKey = { id: string; name: string; scopes: string[]; created_at: string; expires_at: string | null; last_used_at: string | null; revoked: boolean };
 type Usage = { query_count: number; input_tokens: number; output_tokens: number; estimated_cost_usd: number | null; cost_note: string };
-type ObservabilityTotals = { query_count: number; answered: number; refused: number; cached: number; blocked: number; generation_disabled: number; unavailable: number; unknown: number; fallback_count: number; input_tokens: number; output_tokens: number; p50_latency_ms: number; p95_latency_ms: number; estimated_cost_usd: number | null; cost_note: string };
+type ObservabilityTotals = { query_count: number; answered: number; refused: number; cached: number; blocked: number; generation_disabled: number; unavailable: number; unknown: number; fallback_count: number; input_tokens: number; output_tokens: number; p50_latency_ms: number; p95_latency_ms: number; p50_retrieval_ms: number; p95_retrieval_ms: number; p50_generation_ms: number; p95_generation_ms: number; estimated_cost_usd: number | null; cost_note: string };
 type ObservabilityRun = { created_at: string | null; outcome: string; question_head: string; latency_ms: number | null; input_tokens: number | null; output_tokens: number | null; model: string | null; fallback_used: boolean; request_id: string | null; feedback: string | null };
 type Observability = { since: string; until: string; totals: ObservabilityTotals; recent: ObservabilityRun[] };
 type ServiceStatus = { status: string; checks: Record<string, string> };
@@ -97,6 +97,12 @@ export function AdminPanel() {
             <Metric label="Fallbacks" value={observability.data.totals.fallback_count.toLocaleString()} />
             <Metric label="p50 latency" value={`${observability.data.totals.p50_latency_ms} ms`} />
             <Metric label="p95 latency" value={`${observability.data.totals.p95_latency_ms} ms`} />
+          </div>
+          <div className="mt-3 grid gap-3 sm:grid-cols-4">
+            <Metric label="p50 retrieval" value={`${observability.data.totals.p50_retrieval_ms} ms`} />
+            <Metric label="p95 retrieval" value={`${observability.data.totals.p95_retrieval_ms} ms`} />
+            <Metric label="p50 generation" value={`${observability.data.totals.p50_generation_ms} ms`} />
+            <Metric label="p95 generation" value={`${observability.data.totals.p95_generation_ms} ms`} />
           </div>
           <div className="mt-3 grid gap-3 sm:grid-cols-4">
             <Metric label="Cached" value={observability.data.totals.cached.toLocaleString()} />
