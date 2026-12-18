@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from sqlalchemy import delete, func, select
+from sqlalchemy.orm import InstrumentedAttribute
 
 from rag.adapters.postgres.models import Collection, Conversation, Message, QueryLog, User
 from rag.db.session import Database
@@ -363,6 +364,25 @@ class PostgresWebRepository(WebRepository):
                     ).where(*window, QueryLog.latency_ms.is_not(None))
                 )
             ).one()
+
+            async def _stage_percentiles(
+                column: InstrumentedAttribute[int | None],
+            ) -> tuple[int, int]:
+                # One query per stage: percentile_cont over a column whose rows
+                # are mixed NULL/non-NULL (cached and refused runs have no stage
+                # timings) is only safe with an explicit non-NULL filter.
+                row = (
+                    await session.execute(
+                        select(
+                            func.percentile_cont(0.5).within_group(column),
+                            func.percentile_cont(0.95).within_group(column),
+                        ).where(*window, column.is_not(None))
+                    )
+                ).one()
+                return int(row[0] or 0), int(row[1] or 0)
+
+            retrieval_p = await _stage_percentiles(QueryLog.retrieval_ms)
+            generation_p = await _stage_percentiles(QueryLog.generation_ms)
             recent = (
                 (
                     await session.execute(
@@ -392,6 +412,10 @@ class PostgresWebRepository(WebRepository):
                 "output_tokens": int(totals_values[10] or 0),
                 "p50_latency_ms": int(percentile_row[0] or 0),
                 "p95_latency_ms": int(percentile_row[1] or 0),
+                "p50_retrieval_ms": retrieval_p[0],
+                "p95_retrieval_ms": retrieval_p[1],
+                "p50_generation_ms": generation_p[0],
+                "p95_generation_ms": generation_p[1],
                 "estimated_cost_usd": None,
                 "cost_note": "Provider price schedule is not configured.",
             },

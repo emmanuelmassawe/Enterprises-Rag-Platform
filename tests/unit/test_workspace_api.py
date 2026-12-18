@@ -113,6 +113,10 @@ class _Workspace:
                 "output_tokens": 500_000,
                 "p50_latency_ms": 400,
                 "p95_latency_ms": 900,
+                "p50_retrieval_ms": 120,
+                "p95_retrieval_ms": 300,
+                "p50_generation_ms": 250,
+                "p95_generation_ms": 550,
                 "estimated_cost_usd": None,
                 "cost_note": "Provider price schedule is not configured.",
             },
@@ -348,6 +352,8 @@ def test_observability_reports_totals_recent_and_estimated_cost() -> None:
     assert totals["unavailable"] == 1
     assert totals["fallback_count"] == 1
     assert totals["p50_latency_ms"] == 400
+    assert totals["p50_retrieval_ms"] == 120
+    assert totals["p95_generation_ms"] == 550
     # 1M * $0.75 + 0.5M * $3.75 per 1M = $2.625
     assert totals["estimated_cost_usd"] == 2.625
     assert "per 1M tokens" in totals["cost_note"]

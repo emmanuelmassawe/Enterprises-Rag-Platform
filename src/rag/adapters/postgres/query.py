@@ -132,6 +132,8 @@ class PostgresQueryRepository:
         outcome: str = "answered",
         model: str | None = None,
         fallback_used: bool = False,
+        retrieval_ms: int | None = None,
+        generation_ms: int | None = None,
     ) -> None:
         async with self._database.tenant_session(tenant_id, key_id) as session:
             session.add(
@@ -143,6 +145,8 @@ class PostgresQueryRepository:
                     question=question,
                     retrieved_ids=chunk_ids,
                     latency_ms=latency_ms,
+                    retrieval_ms=retrieval_ms,
+                    generation_ms=generation_ms,
                     input_tokens=input_tokens,
                     output_tokens=output_tokens,
                     outcome=outcome,

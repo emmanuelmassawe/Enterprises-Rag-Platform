@@ -103,6 +103,8 @@ async def test_cache_revalidation_query_and_audit_bind_to_tenant_and_key() -> No
         outcome="unavailable",
         model="gemini-3.8-flash",
         fallback_used=True,
+        retrieval_ms=42,
+        generation_ms=84,
     )
 
     assert rows[0].filename == "guide.pdf"
@@ -111,6 +113,8 @@ async def test_cache_revalidation_query_and_audit_bind_to_tenant_and_key() -> No
     assert session.added[0].outcome == "unavailable"
     assert session.added[0].model == "gemini-3.8-flash"
     assert session.added[0].fallback_used is True
+    assert session.added[0].retrieval_ms == 42
+    assert session.added[0].generation_ms == 84
     assert database.context[-1] == (tenant_id, key_id)
 
 

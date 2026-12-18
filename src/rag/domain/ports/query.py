@@ -106,6 +106,8 @@ class QueryRepository(Protocol):
         outcome: str = "answered",
         model: str | None = None,
         fallback_used: bool = False,
+        retrieval_ms: int | None = None,
+        generation_ms: int | None = None,
     ) -> None: ...
 
 

@@ -510,6 +510,8 @@ class QueryService:
                 outcome=final_outcome,
                 model=model,
                 fallback_used=fallback_used,
+                retrieval_ms=(timings or {}).get("retrieval_ms"),
+                generation_ms=(timings or {}).get("generation_ms"),
             )
         except QueryUnavailable:
             self._trace_run(
@@ -1056,6 +1058,8 @@ class QueryService:
         outcome: str = "answered",
         model: str | None = None,
         fallback_used: bool = False,
+        retrieval_ms: int | None = None,
+        generation_ms: int | None = None,
     ) -> None:
         try:
             await self._repository.record_query(
@@ -1070,6 +1074,8 @@ class QueryService:
                 outcome=outcome,
                 model=model,
                 fallback_used=fallback_used,
+                retrieval_ms=retrieval_ms,
+                generation_ms=generation_ms,
             )
         except Exception as exc:
             raise QueryUnavailable("query_audit_unavailable") from exc
