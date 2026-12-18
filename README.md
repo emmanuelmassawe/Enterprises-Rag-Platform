@@ -483,6 +483,19 @@ The test strategy emphasizes behavior tests, provider-free unit tests, tenant is
 
 Markdown and Mermaid changes are reviewed with `git diff --check` and the link/fence check in CI (`scripts/check_docs.py`). Milestone 9's earlier **NO-GO** recommendation was superseded when its gates closed; the service is in production — see [project status](#project-status-complete). No WCAG-conformance claim is made.
 
+## Optional paid upgrades (owner opt-in)
+
+Everything above runs within the $0 constraint. If the owner wants more speed, durability, or headroom, these are the deliberate next steps — each is an explicit paid opt-in, never a default. The paid-tier paths are also sketched in the [deployment guide](docs/DEPLOYMENT.md).
+
+| Upgrade | What it unlocks | What it does NOT change |
+|---|---|---|
+| **Render paid plan** (Starter and above) | Removes free-tier idle spin-down and its cold-start risk, adds CPU/RAM headroom for the API container, allows a **separate background worker** instead of the merged container, a persistent disk so uploaded blobs survive redeploys, and room to run more instances. | Generation time itself — answers are still bounded by the model. |
+| **Gemini pay-as-you-go API** | Higher rate limits and quota: fewer 429/5xx transient failures, fewer fallback engagements and unavailable answers, steadier tail latency, and concurrency headroom (`GENERATION_MAX_CONCURRENCY`). | Retrieval speed (already ~0.5 s) and guardrail overhead (negligible). |
+| **Paid Postgres / Redis tiers** | Backups and persistence — the free Postgres expires 30 days after creation and free Redis does not survive restarts; paid tiers turn the backup drill from a one-off export into a standing guarantee. | Application behavior. |
+| **Grafana Cloud or LangSmith Plus** (paid tiers) | Metric history, real dashboards and alert routing beyond the GitHub-issue probe; richer trace search in LangSmith. | What the $0 stack already shows in Admin → Observability and Render logs. |
+
+Honest expectations for a speed upgrade: the measured p50 ≈9-10 s is dominated by **model generation**, so Render paid mainly removes cold starts and capacity stalls while Gemini paid removes rate-limit stalls — together they stabilize latency, they do not rewrite the ~5-10 s generation floor. Cutting that floor further is a model/context choice, which stays an owner decision under `keep_quality`. Also note Gemini 3.8 Flash introductory pricing ($0.75/$3.75 per 1M tokens) ends **2026-12-31**; standard rates ($1.50/$7.50) apply from 2027-01-01 and can be reflected via `provider_input_price_per_million` / `provider_output_price_per_million`. Any upgrade requires the owner's explicit go-ahead; until then the platform stays on the $0 profile.
+
 ## Project status: complete
 
 The planned v1 scope is **delivered and running in production**.
