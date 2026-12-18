@@ -48,7 +48,9 @@ class Settings(BaseSettings):
     embedding_dimensions: int = Field(default=768, ge=128, le=3072)
     embedding_timeout_seconds: float = Field(default=20.0, ge=1.0, le=120.0)
     generation_model: str = Field(default="gemini-3.8-flash", min_length=1, max_length=100)
-    generation_timeout_seconds: float = Field(default=20.0, ge=1.0, le=120.0)
+    # Interactive budget: normal generations finish in ~5s; a hang past this
+    # fails over to the fallback model instead of pinning the user for 20s.
+    generation_timeout_seconds: float = Field(default=10.0, ge=1.0, le=120.0)
     # Thinking tokens count toward this cap on gemini-3.x; 1024 lets thinking
     # exhaust the budget before any structured output is produced.
     generation_max_output_tokens: int = Field(default=8192, ge=64, le=8192)

@@ -27,6 +27,25 @@ class GenerationProviderUnavailable(RuntimeError):
         self.fallback_attempted = fallback_attempted
 
 
+def _is_transient(exc: BaseException) -> bool:
+    """Whether a provider failure is worth one fallback attempt.
+
+    5xx responses, rate limits, timeouts, and connection failures all clear
+    eventually. Transport timeouts do not surface as SDK errors - httpx raises
+    ``ReadTimeout`` and aiohttp raises ``TimeoutError`` - so they are matched
+    by class name and OSError instead. Other client errors would fail
+    identically on the fallback model.
+    """
+    if isinstance(exc, errors.ServerError):
+        return True
+    if isinstance(exc, errors.ClientError):
+        return exc.code == 429
+    if isinstance(exc, OSError):  # builtin TimeoutError and ConnectionError included
+        return True
+    name = type(exc).__name__
+    return "Timeout" in name or "Transport" in name
+
+
 class _Claim(BaseModel):
     # The wire schema stays deliberately bare: extra="forbid" would serialise
     # as "additional_properties", string length constraints sit outside
@@ -70,11 +89,12 @@ class GeminiAnswerGenerator:
         fallback_used = False
         try:
             response = await self._invoke(self.model, system_instruction, user_content)
-        except errors.ServerError as exc:
-            # Server errors (503 demand spikes, 504 deadlines) survive the
-            # SDK's retries; retry once more on the fallback model instead of
-            # failing the query outright.
-            if self._fallback_model is None:
+        except Exception as exc:
+            # Transient failures (5xx spikes, rate limits, timeouts, resets)
+            # retry once on the fallback model instead of failing the query
+            # after the full timeout. Transport timeouts are not ServerError,
+            # so without this gate they skipped the fallback entirely.
+            if not _is_transient(exc) or self._fallback_model is None:
                 self._log_failure(self.model)
                 raise GenerationProviderUnavailable("generation provider unavailable") from exc
             GENERATION_FALLBACKS.inc()
@@ -83,7 +103,8 @@ class GeminiAnswerGenerator:
             structlog.get_logger("generation").warning(
                 "generation_primary_failed_trying_fallback",
                 model=self.model,
-                code=exc.code,
+                error=type(exc).__name__,
+                code=getattr(exc, "code", None),
             )
             try:
                 response = await self._invoke(
@@ -94,9 +115,6 @@ class GeminiAnswerGenerator:
                 raise GenerationProviderUnavailable(
                     "generation provider unavailable", fallback_attempted=True
                 ) from fallback_exc
-        except Exception as exc:
-            self._log_failure(self.model)
-            raise GenerationProviderUnavailable("generation provider unavailable") from exc
         if not response.text:
             raise GenerationProviderUnavailable(
                 "generation returned no structured response", fallback_attempted=fallback_used
