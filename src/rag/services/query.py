@@ -407,6 +407,7 @@ class QueryService:
                 "guardrails_ms": guardrails_ms + int((time.perf_counter() - check_started) * 1_000)
             },
             refusal_code="policy_refusal",
+            guardrail="input",
             question=question,
             answer=self._output_text(result),
         )
@@ -488,6 +489,9 @@ class QueryService:
     ) -> None:
         final_outcome = "refused" if result.refusal else "answered"
         refusal_code = str(result.refusal["code"]) if result.refusal else None
+        # Refusals raised after generation are output-side guardrails; retrieval
+        # and citation outcomes are quality results, not guardrail rejections.
+        guardrail = "output" if refusal_code in {"output_scan_blocked", "policy_refusal"} else None
         try:
             await self._record(
                 tenant_id,
@@ -514,6 +518,7 @@ class QueryService:
                 fallback=fallback_used,
                 timings=timings,
                 refusal_code=refusal_code,
+                guardrail=guardrail,
                 question=question,
                 answer=self._output_text(result),
             )
@@ -532,6 +537,7 @@ class QueryService:
             fallback=fallback_used,
             timings=timings,
             refusal_code=refusal_code,
+            guardrail=guardrail,
             question=question,
             answer=self._output_text(result),
         )
@@ -552,6 +558,7 @@ class QueryService:
         fallback: bool = False,
         timings: dict[str, int] | None = None,
         refusal_code: str | None = None,
+        guardrail: str | None = None,
         question: str | None = None,
         answer: str | None = None,
     ) -> None:
@@ -592,6 +599,8 @@ class QueryService:
         }
         if refusal_code is not None:
             metadata["refusal_code"] = refusal_code
+        if guardrail is not None:
+            metadata["guardrail"] = guardrail
         if question is not None:
             metadata["question"] = question
         if answer is not None:
@@ -646,7 +655,11 @@ class QueryService:
                 started,
                 timings={"guardrails_ms": guardrails_ms},
                 refusal_code="sensitive_input_blocked",
-                question="[REDACTED]",
+                guardrail="input",
+                # The user asked to see exactly what the input guardrail
+                # rejected; LangSmith is their own project (14-day retention).
+                # The audit row keeps "[REDACTED]".
+                question=normalized,
                 answer=self._output_text(result),
             )
             return normalized, result, guardrails_ms

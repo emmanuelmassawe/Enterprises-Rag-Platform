@@ -180,6 +180,70 @@ def test_langsmith_export_creates_root_only_when_no_stage_timings(monkeypatch: A
     assert client.runs[0]["extra"]["metadata"]["outcome"] == "cached"
 
 
+def test_langsmith_export_labels_guardrail_rejections_on_root_and_owning_stage(
+    monkeypatch: Any,
+) -> None:
+    client = _FakeClient()
+    monkeypatch.setattr(langsmith, "Client", lambda **kwargs: client)
+    tracer = langsmith.LangSmithTracer("synthetic-test-key", "rag-test")
+    base = {
+        "request_id": "req-guardrail",
+        "trace_id": "9" * 32,
+        "tenant_ref": "e" * 16,
+        "environment": "test",
+        "release": "test-release",
+        "model": "synthetic-model",
+        "embedding_model": "synthetic-embedding",
+        "prompt_version": "query-v1",
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "duration_ms": 12,
+        "finish_reason": "unknown",
+        "cost_usd": 0.0,
+        "input_pii_action": "block",
+        "collection_refs": "f" * 16,
+    }
+    tracer._export(
+        {
+            **base,
+            "outcome": "blocked",
+            "refusal_code": "sensitive_input_blocked",
+            "guardrail": "input",
+            "guardrails_ms": 12,
+            "question": "Contact person@example.test",
+            "answer": "Remove personal or credential information and try again.",
+        }
+    )
+    assert [run["name"] for run in client.runs] == ["rag.query", "rag.guardrails"]
+    assert client.runs[0]["extra"]["metadata"]["guardrail"] == "input"
+    assert client.runs[0]["inputs"] == {"question": "Contact person@example.test"}
+    guardrails = client.runs[1]
+    assert guardrails["extra"]["metadata"]["guardrail"] == "input"
+    assert guardrails["extra"]["metadata"]["refusal_code"] == "sensitive_input_blocked"
+
+    output_client = _FakeClient()
+    monkeypatch.setattr(langsmith, "Client", lambda **kwargs: output_client)
+    output_tracer = langsmith.LangSmithTracer("synthetic-test-key", "rag-test")
+    output_tracer._export(
+        {
+            **base,
+            "request_id": "req-output-guardrail",
+            "trace_id": "8" * 32,
+            "outcome": "refused",
+            "refusal_code": "output_scan_blocked",
+            "guardrail": "output",
+            "generation_ms": 12,
+            "question": "leave policy?",
+            "answer": "The generated answer was blocked by a safety check.",
+        }
+    )
+    assert [run["name"] for run in output_client.runs] == ["rag.query", "rag.generation"]
+    assert output_client.runs[0]["extra"]["metadata"]["guardrail"] == "output"
+    generation = output_client.runs[1]
+    assert generation["extra"]["metadata"]["guardrail"] == "output"
+    assert generation["extra"]["metadata"]["refusal_code"] == "output_scan_blocked"
+
+
 def test_langsmith_request_queue_drops_unapproved_fields(monkeypatch: Any) -> None:
     client = _FakeClient()
 
@@ -226,6 +290,7 @@ def test_record_run_keeps_fallback_and_drops_unlisted_keys(monkeypatch: Any) -> 
             "cost_usd": 0.00042,
             "generation_ms": 900,
             "refusal_code": "policy_refusal",
+            "guardrail": "input",
             "input_pii_action": "block",
             "secret_question": "must not leak",
         }
@@ -236,6 +301,7 @@ def test_record_run_keeps_fallback_and_drops_unlisted_keys(monkeypatch: Any) -> 
     assert queued["cost_usd"] == 0.00042
     assert queued["generation_ms"] == 900
     assert queued["refusal_code"] == "policy_refusal"
+    assert queued["guardrail"] == "input"
     assert queued["input_pii_action"] == "block"
     assert "secret_question" not in queued
 

@@ -72,6 +72,9 @@ def _stage_details(stage: str, metadata: dict[str, Any]) -> dict[str, Any]:
     code = metadata.get("refusal_code")
     if code is not None and _refusal_stage(str(metadata.get("outcome", "")), str(code)) == stage:
         details["refusal_code"] = code
+        guardrail = metadata.get("guardrail")
+        if guardrail is not None:
+            details["guardrail"] = guardrail
     return details
 
 
@@ -139,6 +142,7 @@ class LangSmithTracer(LLMTracer):
                 "cost_usd",
                 "input_pii_action",
                 "refusal_code",
+                "guardrail",
                 "guardrails_ms",
                 "retrieval_ms",
                 "generation_ms",
@@ -201,6 +205,7 @@ class LangSmithTracer(LLMTracer):
             "fallback",
             "input_pii_action",
             "refusal_code",
+            "guardrail",
         )
         root_inputs: dict[str, Any] = {}
         if "question" in metadata:
