@@ -380,6 +380,36 @@ async def test_repeated_question_with_conversation_is_served_from_cache() -> Non
     assert [entry["outcome"] for entry in tracer.runs] == ["answered", "cached"]
 
 
+@pytest.mark.asyncio
+async def test_answer_signals_generation_started_only_when_the_llm_runs() -> None:
+    service, repository, _, _ = _service()
+    stages: list[str] = []
+    await service.answer(
+        tenant_id=uuid4(),
+        key_id=uuid4(),
+        request_id="req-stage-signal",
+        question="leave policy?",
+        collection_ids=[uuid4()],
+        top_k=5,
+        filters={},
+        on_stage=stages.append,
+    )
+    assert stages == ["generation_started"]
+    repository.empty = True
+    refused_stages: list[str] = []
+    await service.answer(
+        tenant_id=uuid4(),
+        key_id=uuid4(),
+        request_id="req-stage-silent",
+        question="unknown topic?",
+        collection_ids=[uuid4()],
+        top_k=5,
+        filters={},
+        on_stage=refused_stages.append,
+    )
+    assert refused_stages == []
+
+
 class _TimingRepository(_Repository):
     """Dense search sleeps so a sequential implementation would finish last."""
 

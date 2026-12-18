@@ -27,6 +27,7 @@
                    "scope":  "Answer from",
                    "allCollections":  "Select collections",
                    "retrieving":  "Finding relevant evidence…",
+                   "generating":  "Generating an answer…",
                    "streaming":  "Writing a cited answer…",
                    "insufficient":  "There is not enough evidence in the selected sources to answer confidently.",
                    "refused":  "This request could not be answered safely.",

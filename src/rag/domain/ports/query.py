@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 from uuid import UUID
@@ -149,4 +150,5 @@ class QueryApplication(Protocol):
         filters: dict[str, str | int | float | bool],
         debug: bool = False,
         conversation_id: UUID | None = None,
+        on_stage: Callable[[str], None] | None = None,
     ) -> QueryResultRecord: ...

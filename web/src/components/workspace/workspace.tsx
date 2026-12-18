@@ -16,7 +16,7 @@ import { AdminPanel } from "./admin-panel";
 
 type Identity = { email: string; role: "viewer" | "editor" | "admin" };
 type View = "chat" | "knowledge" | "admin" | "settings";
-type StreamState = "idle" | "retrieving" | "streaming" | "complete" | "refused" | "error" | "cancelled";
+type StreamState = "idle" | "retrieving" | "generating" | "streaming" | "complete" | "refused" | "error" | "cancelled";
 type LocalMessage = Message & { provisional?: boolean; state?: StreamState };
 
 const navigation: { view: View; icon: typeof MessageSquareText; label: string }[] = [
@@ -238,6 +238,11 @@ function ChatView({ t, collections, selectedCollections, setSelectedCollections,
       const abort = new AbortController(); setController(abort);
       await streamQuery({ question: text, collection_ids: selectedCollections, conversation_id: conversationId, stream: true }, abort.signal, (name, data) => {
         if (name === "retrieval_started") { setStreamStatus("retrieving"); return; }
+        if (name === "generation_started") {
+          setStreamStatus("generating");
+          setMessages((current) => current.map((item) => item.id === assistant.id ? { ...item, state: "generating" } : item));
+          return;
+        }
         if (name === "citations") {
           const items = Array.isArray(data.citations) ? data.citations as Citation[] : [];
           setStreamStatus("streaming");
@@ -310,7 +315,7 @@ function ChatView({ t, collections, selectedCollections, setSelectedCollections,
             </div>
           </div> : <div className="mx-auto max-w-[800px] space-y-7">
             {messages.map((message, messageIndex) => <article key={message.id} className={message.role === "user" ? "ml-auto max-w-[82%]" : "max-w-full"}>
-              <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[.12em] text-muted">{message.role === "user" ? <span className="ml-auto">You</span> : <><span className="grid h-6 w-6 place-items-center rounded-lg bg-brand-tint text-brand"><Sparkles size={13} /></span><span>Sagefield</span>{message.state === "retrieving" && <span className="font-normal normal-case tracking-normal">· {t("retrieving")}</span>}{message.state === "streaming" && <span className="font-normal normal-case tracking-normal">· {t("streaming")}</span>}</>}</div>
+              <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[.12em] text-muted">{message.role === "user" ? <span className="ml-auto">You</span> : <><span className="grid h-6 w-6 place-items-center rounded-lg bg-brand-tint text-brand"><Sparkles size={13} /></span><span>Sagefield</span>{message.state === "retrieving" && <span className="font-normal normal-case tracking-normal">· {t("retrieving")}</span>}{message.state === "generating" && <span className="font-normal normal-case tracking-normal">· {t("generating")}</span>}{message.state === "streaming" && <span className="font-normal normal-case tracking-normal">· {t("streaming")}</span>}</>}</div>
               <div className={message.role === "user" ? "rounded-2xl rounded-tr-md bg-brand px-4 py-3 text-sm leading-6 text-white dark:text-[#10261c]" : `prose-safe text-sm leading-7 ${message.state === "refused" ? "rounded-2xl border border-[#e7d9bc] bg-[#fcf8ef] p-4 text-[#55452d] dark:bg-[#302a1d] dark:text-[#e8d8b9]" : "px-1 py-1"}`}>
                 {message.role === "user" ? <p className="whitespace-pre-wrap">{message.content}</p> : <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ img: () => null, a: ({ href, children }) => safeExternalLink(href, children) }}>{message.content}</ReactMarkdown>}
                 {message.state === "cancelled" && <p className="mt-2 text-xs text-muted">Response stopped.</p>}
