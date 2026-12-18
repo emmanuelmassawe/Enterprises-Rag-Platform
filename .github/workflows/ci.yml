@@ -111,7 +111,15 @@ jobs:
           REDIS_URL: redis://localhost:6379/0
         # Dedicated step (not folded into coverage) so a revocation failure
         # shows up under this name; without these vars the module skips.
-        run: uv run pytest tests/integration -v
+        # The failure tail is mirrored into an annotation because hosted log
+        # storage is not reachable from every reviewer environment.
+        run: |
+          uv run pytest tests/integration -v 2>&1 | tee /tmp/revocation.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            echo "::error title=Revocation integration failure::$(tail -c 1800 /tmp/revocation.log | tr '\n' ' ')"
+            exit "$status"
+          fi
 
       - name: Unit tests and coverage
         run: |
