@@ -17,6 +17,7 @@ from prometheus_client import Counter, start_http_server
 from rag.adapters.blob.local import LocalBlobStore
 from rag.adapters.blob.s3 import S3BlobStore
 from rag.adapters.embeddings.gemini import EmbeddingProviderUnavailable, GeminiEmbeddings
+from rag.adapters.embeddings.mock import MockEmbeddings
 from rag.adapters.pdf.parser import PdfRejected, parse_pdf
 from rag.adapters.postgres.ingestion import PostgresIngestionRepository
 from rag.adapters.redis.query_cache import RedisQueryCache
@@ -55,7 +56,7 @@ async def startup(ctx: dict[str, Any]) -> None:
     settings = get_settings()
     if settings.database_url is None or settings.redis_url is None:
         raise RuntimeError("DATABASE_URL and REDIS_URL are required by the ingestion worker")
-    if settings.embedding_api_key is None:
+    if settings.embedding_api_key is None and not settings.mock_llm:
         raise RuntimeError("EMBEDDING_API_KEY is required by the ingestion worker")
     database = Database(settings.database_url.get_secret_value())
     ctx["database"] = database
@@ -63,12 +64,17 @@ async def startup(ctx: dict[str, Any]) -> None:
         database, settings.embedding_model, settings.embedding_dimensions
     )
     ctx["blob_store"] = _blob_store()
-    ctx["embeddings"] = GeminiEmbeddings(
-        settings.embedding_api_key.get_secret_value(),
-        settings.embedding_model,
-        settings.embedding_dimensions,
-        settings.embedding_timeout_seconds,
-    )
+    if settings.mock_llm:
+        ctx["embeddings"] = MockEmbeddings(settings.embedding_dimensions)
+    elif settings.embedding_api_key is not None:
+        ctx["embeddings"] = GeminiEmbeddings(
+            settings.embedding_api_key.get_secret_value(),
+            settings.embedding_model,
+            settings.embedding_dimensions,
+            settings.embedding_timeout_seconds,
+        )
+    else:  # unreachable: the startup guard above already rejected this state
+        raise RuntimeError("EMBEDDING_API_KEY is required by the ingestion worker")
     if settings.cache_redis_url is not None:
         ctx["query_cache"] = RedisQueryCache(
             settings.redis_url.get_secret_value(), settings.cache_redis_url.get_secret_value()

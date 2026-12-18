@@ -7,7 +7,9 @@ import structlog
 from rag.adapters.blob.local import LocalBlobStore
 from rag.adapters.blob.s3 import S3BlobStore
 from rag.adapters.embeddings.gemini import GeminiEmbeddings
+from rag.adapters.embeddings.mock import MockEmbeddings
 from rag.adapters.generation.gemini import GeminiAnswerGenerator
+from rag.adapters.generation.mock import MockAnswerGenerator
 from rag.adapters.postgres.api_keys import PostgresApiKeyStore
 from rag.adapters.postgres.ingestion import PostgresIngestionRepository
 from rag.adapters.postgres.query import PostgresQueryRepository
@@ -104,7 +106,9 @@ structlog.get_logger("composition").info(
     ttl_seconds=settings.query_cache_ttl_seconds,
 )
 query_embeddings = (
-    GeminiEmbeddings(
+    MockEmbeddings(settings.embedding_dimensions)
+    if settings.mock_llm and database is not None
+    else GeminiEmbeddings(
         settings.embedding_api_key.get_secret_value(),
         settings.embedding_model,
         settings.embedding_dimensions,
@@ -114,7 +118,9 @@ query_embeddings = (
     else None
 )
 answer_generator = (
-    GeminiAnswerGenerator(
+    MockAnswerGenerator()
+    if settings.mock_llm and database is not None
+    else GeminiAnswerGenerator(
         settings.embedding_api_key.get_secret_value(),
         settings.generation_model,
         settings.generation_timeout_seconds,

@@ -95,9 +95,9 @@
 3. **Load/latency baseline — ✅ IMEKAMILIKA (PR #31):** kila query sasa hurekodi `retrieval_ms` na `generation_ms` (migration `c9f5e2a71d84`), na admin → Observability inaonyesha **p50/p95 kwa stage** (retrieval, generation) pamoja na jumla — baseline inajijenga kutoka traffic halisi.
    - **Hatua ya wewe:** fungua Admin → Observability baada ya wiki1 na nipe namba za p50/p95 ili zichapishwe kwenye jedwali la baseline hapa. *Kilichokubaliwa:* hakuna load test ya k6 bado (inahitaji malighafi ya kujaribu).
 
-### P1 — ukaguzi wa ubora (niko tayari kufanya)
+### P1 — ukaguzi wa ubora
 4. **Staging = hakuna (TD-002)** — kila kitu kwenda production moja kwa moja; kinga = CI + preview + tests. *Imekubaliwa kwa $0* — ipo kwenye "accepted tradeoffs".
-5. **Browser E2E (TD-007)** — hakuna Playwright. **Naweza kuikujenga** (smoke: login → chat → citations → admin).
+5. **Browser E2E (TD-007)** — ✅ **IMEKAMILIKA (PR #32):** suite mbili za Playwright (login + PDF→ingest→jibu lenye citations) zinaendesha stack nzima (FastAPI `MOCK_LLM=1` + arq worker + Next.js) kwenye CI kila push — bila gharama ya LLM.
 6. **Image scan/SBOM (TD-008)** — pip-audit ipo; picha bado hazina scanner (huhitaji CI time zaidi au tools za bure).
 7. **OTel/Grafana** — imeahirishwa (ulikubali $0).
 

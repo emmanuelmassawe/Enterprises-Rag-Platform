@@ -28,7 +28,7 @@ jobs:
         id: probe
         run: |
           failed=""
-          for path in /health /ready; do
+          for path in /healthz /readyz; do
             code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 45 "$API_BASE$path" || echo 000)
             echo "$path -> $code"
             if [ "$code" != "200" ]; then
