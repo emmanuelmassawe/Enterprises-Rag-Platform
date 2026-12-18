@@ -138,3 +138,74 @@ async def test_gemini_adapter_wraps_server_error_without_fallback(
 
     with pytest.raises(GenerationProviderUnavailable, match="generation provider unavailable"):
         await generator.generate("system", "user")
+
+
+class ReadTimeout(Exception):
+    """Mirrors httpx.ReadTimeout, which the SDK surfaces without converting."""
+
+
+@pytest.mark.asyncio
+async def test_gemini_adapter_falls_back_after_read_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class _HangingModels(_Models):
+        def __init__(self, text: str) -> None:
+            super().__init__(text)
+            self.calls = 0
+
+        async def generate_content(self, **kwargs: object) -> SimpleNamespace:
+            self.calls += 1
+            if self.calls == 1:
+                raise ReadTimeout("read timed out")
+            return await super().generate_content(**kwargs)
+
+    models = _HangingModels(
+        json.dumps(
+            {
+                "claims": [{"text": "Supported claim.", "chunk_ids": ["chunk-1"]}],
+                "refusal_code": None,
+            }
+        )
+    )
+    client = _Client(models)
+    monkeypatch.setattr(gemini.genai, "Client", lambda **kwargs: client)
+    generator = GeminiAnswerGenerator(
+        "test-key", "gemini-3.8-flash", 5, 256, 2, "gemini-3.5-flash-lite"
+    )
+
+    result = await generator.generate("system", "user")
+
+    assert models.calls == 2
+    assert models.kwargs["model"] == "gemini-3.5-flash-lite"
+    assert result.fallback_used is True
+    assert result.model == "gemini-3.5-flash-lite"
+    await generator.close()
+
+
+@pytest.mark.asyncio
+async def test_gemini_adapter_does_not_fallback_on_client_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class _BadModels(_Models):
+        def __init__(self) -> None:
+            super().__init__("")
+            self.calls = 0
+
+        async def generate_content(self, **kwargs: object) -> SimpleNamespace:
+            self.calls += 1
+            raise genai_errors.ClientError(
+                400, {"error": {"code": 400, "message": "bad request", "status": "INVALID"}}
+            )
+
+    models = _BadModels()
+    client = _Client(models)
+    monkeypatch.setattr(gemini.genai, "Client", lambda **kwargs: client)
+    generator = GeminiAnswerGenerator(
+        "test-key", "gemini-3.8-flash", 5, 256, 2, "gemini-3.5-flash-lite"
+    )
+
+    with pytest.raises(GenerationProviderUnavailable, match="generation provider unavailable"):
+        await generator.generate("system", "user")
+
+    assert models.calls == 1
+    await generator.close()
