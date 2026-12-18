@@ -111,8 +111,8 @@ async def _seed_content(database: Database, tenant_id: UUID) -> tuple[UUID, UUID
         )
         await session.execute(
             text(
-                "INSERT INTO documents (id, tenant_id, collection_id, content_hash, name) "
-                "VALUES (:did, :tid, :cid, :hash, :name)"
+                "INSERT INTO documents (id, tenant_id, collection_id, content_hash, name, status)"
+                " VALUES (:did, :tid, :cid, :hash, :name, 'ready')"
             ),
             {
                 "did": document_id,
