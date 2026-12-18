@@ -19,13 +19,14 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: "uv run --project .. uvicorn rag.composition:app --host 127.0.0.1 --port 8000 --no-server-header",
+      command:
+        "cd .. && uv run uvicorn rag.composition:app --host 127.0.0.1 --port 8000 --no-server-header",
       url: "http://127.0.0.1:8000/healthz",
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
     },
     {
-      command: "uv run --project .. arq rag.workers.ingestion.WorkerSettings",
+      command: "cd .. && uv run arq rag.workers.ingestion.WorkerSettings",
       port: 9000,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,

@@ -235,7 +235,19 @@ jobs:
 
       - name: Run the browser suite
         working-directory: web
-        run: npx playwright test
+        # Annotations carry the failure details: the job's raw logs and the
+        # HTML artifact are hosted outside the hosts this environment can read.
+        run: |
+          set +e
+          npx playwright test 2>&1 | tee /tmp/playwright.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            grep -E "Error:|error:|expect|Timeout|failed|✘" /tmp/playwright.log | head -25 | while IFS= read -r line; do
+              echo "::error title=E2E failure::$line"
+            done
+            echo "::error title=E2E log tail::$(tail -c 1500 /tmp/playwright.log | tr '\n' ' ')"
+          fi
+          exit "$status"
 
       - name: Upload the Playwright report on failure
         if: failure()
