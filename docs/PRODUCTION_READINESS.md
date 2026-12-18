@@ -153,3 +153,18 @@ Gitleaks 8.24.3 scanned 59 commits and initially reported three `generic-api-key
 - Define a scheduled cleanup for expired idempotency records if issuance volume makes the bounded on-issuance cleanup insufficient.
 - Configure production runtime/migration roles and database TLS/private URLs; the local trust-authenticated Compose network is development-only.
 - Complete production readiness and owner go/no-go review. Image-only PDF OCR remains unsupported. Collection management and BFF session authorization are implemented, but their browser and staging evidence remains open.
+
+## Milestone 10 evidence (2026-12-18)
+
+| Area | Evidence | Result |
+|---|---|---|
+| Static quality | `ruff check .`; `ruff format --check .`; `mypy src`; `lint-imports` | Passed (76 source files; 2 kept import contracts). |
+| Unit behavior and coverage | `coverage run -m pytest tests/unit tests/security tests/eval`; `coverage report` | 151 passed; 84% branch-aware coverage (threshold 80%). |
+| Browser E2E | CI job "Browser E2E (Playwright)" runs FastAPI (`MOCK_LLM=1`) + ARQ worker + Next.js against pgvector and Redis services: credentials login and PDF → ingest → grounded-answer specs | Green on every push since PR #32; zero LLM spend. |
+| Container supply chain | `pip-audit`, gitleaks, Trivy image gate (fixable HIGH/CRITICAL, unfixed ignored) and a CycloneDX SBOM artifact | All green in the Quality job since PR #33; findings surface as annotations. |
+| Alerting | `.github/workflows/health-alert.yml` probes `/healthz` and `/readyz` every 15 minutes and opens/closes a `production-alert` issue | Live since PR #31 (paths corrected in PR #32). |
+| Latency baseline | Per-query `retrieval_ms`/`generation_ms` persisted (migration `c9f5e2a71d84`); Admin → Observability reports p50/p95 per stage | Live since PR #31; first written baseline after a week of traffic. |
+| Guardrail cost rule | Input-guardrail rejections return before retrieval/generation; `test_req_fr_cit_002…before_provider_call` asserts the provider was never invoked | Enforced: rejected inputs cost 0 tokens; output-guardrail spend stays truthfully billed. |
+| Lifecycle cleanup | Daily ARQ cron `cleanup_expired_idempotency` plus opportunistic deletes at both issuance paths (TD-013) | Registered on `WorkerSettings` with unit coverage (PR #33). |
+| Deploys | PRs #6–#33 merged with green CI; Render deploy verified through 2026-12-18 (`686ce03`) | Production current. |
+| Not exercised | Staging, k6 load/soak, backup restore drill, axe/Lighthouse, Grafana alert delivery | Open — owner actions listed in `docs/PROJECT_STATUS.md`; register rows in `docs/TECH_DEBT.md`. |

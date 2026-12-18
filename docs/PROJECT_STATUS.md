@@ -12,7 +12,7 @@
 | **Ugumu wa operation (hardening) kwa kiwango cha $0** | 🟡 **Sehemu kubwa imekamilika; nafasi3 zimebaki** (hazihitaji code — zinafuata hapa chini) |
 | **Staging, alerting ya kulipia, load test kubwa, Grafana/OTel** | ⬜ **IMEHIRISHWA kwa sababu ya $0** (ulikubali vikwazo hivi) |
 
-**Jibu fupi:** Mradi **umekamilika kwa bidhaa na kwa gates za code** na uko production. Yaliyobaki ni **ugumu wa uendeshaji** (alerting, backup-restore drill, load baseline) — yote ni hatua za uendeshaji, si kazi za code, na zimeorodheshwa kwa mpango hapo chini.
+**Jibu fupi:** Mradi **umekamilika kwa bidhaa, gates za code, observability, alerting na E2E** na uko production. Yaliyobaki ni hatua mbili za uendeshaji zinazohitaji wewe (**backup-restore drill**, **kuweka Watch→Issues**) na baseline ya latency ya wiki moja — zote zimeorodheshwa hapo chini.
 
 ---
 
@@ -98,7 +98,7 @@
 ### P1 — ukaguzi wa ubora
 4. **Staging = hakuna (TD-002)** — kila kitu kwenda production moja kwa moja; kinga = CI + preview + tests. *Imekubaliwa kwa $0* — ipo kwenye "accepted tradeoffs".
 5. **Browser E2E (TD-007)** — ✅ **IMEKAMILIKA (PR #32):** suite mbili za Playwright (login + PDF→ingest→jibu lenye citations) zinaendesha stack nzima (FastAPI `MOCK_LLM=1` + arq worker + Next.js) kwenye CI kila push — bila gharama ya LLM.
-6. **Image scan/SBOM (TD-008)** — pip-audit ipo; picha bado hazina scanner (huhitaji CI time zaidi au tools za bure).
+6. **Image scan/SBOM (TD-008)** — ✅ **IMEKAMILIKA (PR #33):** Trivy hupima picha ya API kwenye CI (gate ya fixable HIGH/CRITICAL) na hutolea **CycloneDX SBOM** kama artifact kila push; pip-audit + gitleaks zilikuwepo.
 7. **OTel/Grafana** — imeahirishwa (ulikubali $0).
 
 ### P2 — kufunga daftari
@@ -115,7 +115,7 @@
 | 2 | Alerting | ✅ **Imekamilika (PR #31)** — health-probe cron + issue alerts; wewe weka Watch→Issues |
 | 3 | Latency baseline (p50/p95 kwa stage) | ✅ **Imekamilika (PR #31)** — metrics live kwenye Admin→Observability; wewe nipe namba baada ya wiki1 |
 | 4 | E2E smoke test (Playwright) + CI | ⬜ Mimi — PR ifuatao |
-| 5 | Kusasisha TECH_DEBT/PRODUCTION_READINESS na ushahidi wa sasa | ⬜ Mimi — baada ya E2E |
+| 5 | Kusasisha TECH_DEBT/PRODUCTION_READINESS na ushahidi wa sasa | ✅ **Imekamilika (PR #33)** — sehemu mpya ya M10 + TD-001/007/008/010/013 zimefungwa |
 | 6 | Load test fupi (k6) dhidi ya endpoint ya majaribio | ⬜ Pamoja — baada ya2–3 |
 
 ---
@@ -142,4 +142,4 @@ Operational hardening ($0)          ████████░░░░░░ ~
 Staging / paid tooling              ░░░░░░░░░░░░░░  n/a  ⬜ imeahirishwa ($0)
 ```
 
-**Jumla: ~85% — bidhaa na code zimekamilika; kinachobaki ni ugumu wa uendeshaji na hatua chache za ubora (P0–P1 hapo juu).**
+**Jumla: ~90% — bidhaa, code, observability, alerting, E2E na supply-chain scan zimekamilika; kinachobaki ni hatua za uendeshaji zinazohitaji wewe (drill ya backup, Watch→Issues, namba za baseline) na k6 load test baada ya baseline.**

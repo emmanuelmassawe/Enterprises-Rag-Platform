@@ -5,14 +5,16 @@ from __future__ import annotations
 import asyncio
 import secrets
 import tempfile
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, BinaryIO, cast
 from uuid import UUID
 
 import structlog
-from arq import Retry
+from arq import Retry, cron
 from arq.connections import RedisSettings
 from prometheus_client import Counter, start_http_server
+from sqlalchemy import delete
 
 from rag.adapters.blob.local import LocalBlobStore
 from rag.adapters.blob.s3 import S3BlobStore
@@ -20,6 +22,7 @@ from rag.adapters.embeddings.gemini import EmbeddingProviderUnavailable, GeminiE
 from rag.adapters.embeddings.mock import MockEmbeddings
 from rag.adapters.pdf.parser import PdfRejected, parse_pdf
 from rag.adapters.postgres.ingestion import PostgresIngestionRepository
+from rag.adapters.postgres.models import IdempotencyRecord
 from rag.adapters.redis.query_cache import RedisQueryCache
 from rag.core.config import get_settings
 from rag.db.session import Database
@@ -259,10 +262,34 @@ async def process_delete(
         DEAD_LETTER_JOBS.labels("deletion").inc()
 
 
+async def cleanup_expired_idempotency(ctx: dict[str, Any]) -> int:
+    """TD-013: scheduled lifecycle purge for idempotency records.
+
+    Both issuance paths already delete expired rows opportunistically, so
+    the table only grows unbounded when traffic stops arriving. This daily
+    cron closes that gap. Visibility follows the connection role's row-level
+    security: the owner/bypass roles used in production and CI see every
+    tenant's expired rows.
+    """
+    database = cast(Database, ctx["database"])
+    async with database.session() as session:
+        result = await session.execute(
+            delete(IdempotencyRecord).where(IdempotencyRecord.expires_at <= datetime.now(UTC))
+        )
+    # execute() is typed as the generic Result; DELETE statements return a
+    # CursorResult carrying rowcount at runtime.
+    deleted = int(getattr(result, "rowcount", 0) or 0)
+    structlog.get_logger("ingestion").info("idempotency_records_purged", deleted=deleted)
+    return deleted
+
+
 class WorkerSettings:
     """ARQ registration and bounded worker settings."""
 
     functions = [process_document, process_delete]
+    cron_jobs = [
+        cron(cleanup_expired_idempotency, hour=3, minute=17, name="cleanup_expired_idempotency"),
+    ]
     on_startup = startup
     on_shutdown = shutdown
     max_jobs = worker_settings.ingestion_max_concurrency

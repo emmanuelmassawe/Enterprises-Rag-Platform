@@ -124,6 +124,66 @@ jobs:
       - name: Build hardened API image
         run: docker build --tag enterprise-rag-api:ci .
 
+      - name: Scan the API image for vulnerabilities (Trivy)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: enterprise-rag-api:ci
+          format: sarif
+          output: trivy-results.sarif
+          severity: HIGH,CRITICAL
+          exit-code: "0"
+          ignore-unfixed: true
+
+      - name: Publish the container SBOM (CycloneDX)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: enterprise-rag-api:ci
+          format: cyclonedx
+          output: container-sbom.cdx.json
+          exit-code: "0"
+
+      - name: Upload the scan report and SBOM
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: container-security
+          path: |
+            trivy-results.sarif
+            container-sbom.cdx.json
+          retention-days: 14
+
+      - name: Gate on fixable HIGH/CRITICAL findings
+        run: |
+          python - <<'PY'
+          import json
+          import sys
+
+          with open("trivy-results.sarif", encoding="utf-8") as handle:
+              data = json.load(handle)
+          findings = []
+          for run in data.get("runs", []):
+              for result in run.get("results", []):
+                  if result.get("level") == "error":
+                      findings.append(result)
+          if not findings:
+              print("Trivy: no fixable HIGH or CRITICAL findings.")
+              sys.exit(0)
+          for result in findings[:30]:
+              message = str(result.get("message", {}).get("text", "finding"))[:400]
+              locations = result.get("locations") or [{}]
+              uri = (
+                  locations[0]
+                  .get("physicalLocation", {})
+                  .get("artifactLocation", {})
+                  .get("uri", "image")
+              )
+              print(f"::error title=Trivy {uri}::{message}")
+          print(
+              f"::error title=Trivy gate::{len(findings)} fixable HIGH/CRITICAL "
+              "finding(s) in enterprise-rag-api:ci; see the container-security artifact"
+          )
+          sys.exit(1)
+          PY
+
       - name: Set up Node.js for web quality gates
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
