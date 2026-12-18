@@ -185,3 +185,46 @@ async def test_worker_retries_delete_storage_failure_then_reports_retryable_erro
         await worker.process_delete(_context(repo, blob, job_try=1), *args)
     await worker.process_delete(_context(repo, blob, job_try=3), *args)
     assert repo.deletion_failed is True
+
+
+class _FakeCronSession:
+    def __init__(self) -> None:
+        self.statements: list[object] = []
+
+    async def execute(self, statement: object, *args: object, **kwargs: object):
+        self.statements.append(statement)
+
+        class _Result:
+            rowcount = 3
+
+        return _Result()
+
+
+class _FakeCronDatabase:
+    def __init__(self) -> None:
+        self.cron_session = _FakeCronSession()
+
+    def session(self):
+        from contextlib import asynccontextmanager
+
+        @asynccontextmanager
+        async def _open():
+            yield self.cron_session
+
+        return _open()
+
+
+@pytest.mark.asyncio
+async def test_scheduled_cleanup_purges_expired_idempotency_records() -> None:
+    database = _FakeCronDatabase()
+
+    deleted = await worker.cleanup_expired_idempotency({"database": database})
+
+    assert deleted == 3
+    assert len(database.cron_session.statements) == 1
+    assert "idempotency_records" in str(database.cron_session.statements[0])
+
+
+def test_worker_settings_registers_the_daily_idempotency_cleanup() -> None:
+    scheduled = {job.name for job in worker.WorkerSettings.cron_jobs}
+    assert "cleanup_expired_idempotency" in scheduled

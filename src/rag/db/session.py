@@ -33,6 +33,18 @@ class Database:
         self._sessions = async_sessionmaker(self.engine, expire_on_commit=False)
 
     @asynccontextmanager
+    async def session(self) -> AsyncIterator[AsyncSession]:
+        """Un-scoped transaction for scheduled maintenance work.
+
+        Row-level security still applies to whatever runs inside: what this
+        session sees depends on the connection role (the owner/bypass roles
+        used by production and CI see every tenant; a restricted runtime role
+        sees only what its policies allow).
+        """
+        async with self._sessions() as session, session.begin():
+            yield session
+
+    @asynccontextmanager
     async def tenant_session(
         self, tenant_id: UUID, principal_id: UUID | None = None
     ) -> AsyncIterator[AsyncSession]:
