@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+import time
 from uuid import uuid4
 
 import pytest
@@ -376,6 +378,59 @@ async def test_repeated_question_with_conversation_is_served_from_cache() -> Non
     assert cache.value is not None
     assert [entry["outcome"] for entry in repository.logged_kwargs] == ["answered", "cached"]
     assert [entry["outcome"] for entry in tracer.runs] == ["answered", "cached"]
+
+
+class _TimingRepository(_Repository):
+    """Dense search sleeps so a sequential implementation would finish last."""
+
+    def __init__(self, chunk: RetrievedChunk) -> None:
+        super().__init__(chunk)
+        self.lexical_started_at: float | None = None
+        self.dense_finished_at: float | None = None
+
+    async def dense_search(self, *args: object) -> list[RetrievedChunk]:
+        await asyncio.sleep(0.05)
+        self.dense_finished_at = time.perf_counter()
+        return [self.chunk]
+
+    async def full_text_search(self, *args: object) -> list[RetrievedChunk]:
+        self.lexical_started_at = time.perf_counter()
+        return [self.chunk]
+
+
+@pytest.mark.asyncio
+async def test_dense_and_lexical_search_run_concurrently() -> None:
+    chunk = RetrievedChunk(uuid4(), uuid4(), "guide.pdf", 4, "Leave", "Annual leave is available.")
+    generator = _Generator()
+    generator.chunk_id = str(chunk.id)
+    repository = _TimingRepository(chunk)
+    service = QueryService(
+        repository,
+        _Embeddings(),
+        generator,
+        None,
+        HeuristicInjectionDetector(),
+        embedding_model="embed",
+        embedding_dimensions=2,
+        generation_model="gen",
+        minimum_similarity=0.2,
+        context_token_budget=200,
+        max_output_tokens=200,
+        cache_ttl_seconds=60,
+    )
+    await service.answer(
+        tenant_id=uuid4(),
+        key_id=uuid4(),
+        request_id="req-parallel-retrieval",
+        question="leave?",
+        collection_ids=[uuid4()],
+        top_k=5,
+        filters={},
+    )
+    assert repository.lexical_started_at is not None
+    assert repository.dense_finished_at is not None
+    # Lexical search must start while dense search is still sleeping.
+    assert repository.lexical_started_at < repository.dense_finished_at
 
 
 @pytest.mark.asyncio
