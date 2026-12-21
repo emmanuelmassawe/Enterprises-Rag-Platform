@@ -455,7 +455,7 @@ Replace the example identifiers with values returned by the local API. Do not us
 ## Evaluation, deployment and operations
 
 - Run provider-free tests and security smoke with `make test` and `make redteam`; run `make eval` only with an explicitly configured non-production benchmark. Results and limitations are in [Evaluation](docs/EVALUATION.md).
-- Use `make tf-plan` only with an approved non-production remote backend and complete staging inputs. Terraform apply is CI-controlled; no staging or production plan was run in M9. See [Terraform deployment guide](infra/terraform/README.md).
+- Use `make tf-plan` only with an approved non-production remote backend and complete staging inputs. Terraform apply is CI-controlled; no staging or production plan was run in M9 (staging stays on-demand, and production deploys through the Render blueprint on green `main`). See [Terraform deployment guide](infra/terraform/README.md).
 - SLO definitions and measurement method are in [docs/SLO.md](docs/SLO.md). Local dashboards do not establish production alert delivery.
 - Incident procedures: [AI incident runbook](docs/RUNBOOK_AI_INCIDENTS.md), [AI security](docs/AI_SECURITY.md), and [production readiness](docs/PRODUCTION_READINESS.md).
 - Backup/restore, re-indexing, retention and scaling drills remain deployment gates; see [technical debt](docs/TECH_DEBT.md).
@@ -504,7 +504,7 @@ The planned v1 scope is **delivered and running in production**.
 - **Quality gates on every change:** Ruff/format, strict mypy, import-linter, 156 tests at 85% coverage — including permission-revocation tests that run against real Postgres + Redis inside CI (remove access → re-ask immediately → the answer must not survive) — plus ESLint/TypeScript, Playwright browser E2E, the Trivy container gate with SBOM upload, and the documentation check.
 - **Security controls live:** tenant RLS, hashed API keys, guardrails (input-guardrail rejections never reach the LLM), token-protected metrics, redacted OTel spans, and opt-in LangSmith runs carrying question/answer text with content-free metadata.
 - **Operations:** 10-minute production health probe with issue-based $0 alerting (probe → issue → recovery close verified live), the Admin → Observability dashboard (latency percentiles, outcomes, spend), and dated vulnerability waivers with a review date.
-- **Delivery:** every pull request through #57 is merged or closed; none remain open.
+- **Delivery:** every pull request to date is merged or closed; none remain open.
 
 What remains are **owner operating decisions**, not development work:
 

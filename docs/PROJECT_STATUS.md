@@ -1,6 +1,6 @@
 # Hali ya Mradi — Enterprises RAG Platform
 
-**Tarehe:** 2026-12-18 · **Hali:** LIVE production · **PR zilizounganishwa:** #1–#29 (zote CI green)
+**Tarehe:** 2026-12-20 · **Hali:** LIVE production · **PR zilizounganishwa:** zote hadi sasa — hakuna wazi (CI green kila moja)
 
 ## Hukumu (verdict)
 
@@ -27,7 +27,7 @@
 ### RAG na Jibu
 - Hybrid retrieval: dense + lexical **kwa wakati mmoja** (PR #25) + RRF fusion
 - Answer cache ya Redis (dakika5, epoch invalidation) — **inafanya kazi ndani ya conversation** (PR #24)
-- Structured output (JSON schema), thinking level `low`, timeout **10s** + fallback model kwenye timeout/5xx/429 (PR #28)
+- Structured output (JSON schema), thinking level `low`, timeout **25s production** (ilipanda kutoka 10s kwa PR #50 kutoka telemetry halisi — p95 iliyopasuka) + fallback model kwenye timeout/5xx/429 (PR #28)
 - SSE streaming + event za maendeleo (`retrieving` → **`generating`** → `streaming`) (PR #26)
 - Graceful shutdown, circuit breakers (embedding/generation), audit strict (query bila audit =503)
 
@@ -75,7 +75,7 @@
 | ruff check + format | ✅100 faili |
 | mypy strict (1.20.2) | ✅73 source files,0 issues |
 | lint-imports (contracts) | ✅2 kept |
-| Tests | ✅**148** (unit + security + eval) |
+| Tests | ✅**156** (unit + security + integration ya PG/Redis halisi + eval) |
 | Coverage | ✅**85%** (mlinguo ≥80%) |
 | pip-audit | ✅ CI |
 | gitleaks | ✅ kila push + CI |
@@ -87,11 +87,11 @@
 ## 3. Haijakamilika — wapi tuizingatie (kwa mpango)
 
 ### P0 — hatari halisi za production
-1. **Alerting — ✅ IMEKAMILIKA (PR #31):** `.github/workflows/health-alert.yml` hupima `/health` + `/ready` ya production kila dakika15; ikishindwa hufungua (au kutoa comment kwenye) issue ya kudumu `production-alert`, na ukirejesha hujifunga yenyewe. Render bado hutuma barua pepe za kushindwa kwa deploy.
+1. **Alerting — ✅ IMEKAMILIKA (PR #31, kusasishwa #57):** `.github/workflows/health-alert.yml` hupima `/healthz` + `/readyz` ya production kila **dakika10** (PR #57 — dakika15 ziliwahi kugusa usingizi wa Render, na timeout ilirekebishwa kuwa **90s** kwa cold-start ya ~50s); ikishindwa hufungua (au kutoa comment kwenye) issue ya kudumu `production-alert`, na ukirejesha hujifunga yenyewe. **Imehakikiwa halisi:** issue #55 ilitoka kwenye ukaguzi wa18 Des na kufungwa na probe ya joto yenyewe. Render bado hutuma barua pepe za kushindwa kwa deploy.
    - **Hatua ya wewe (mara moja, dakika2):** weka repo hii kwenye **Watch → Custom → Issues** ili barua pepe za GitHub zifike kwako (alert za GitHub Actions si default).
    - *Kilichokubaliwa:* hakuna threshold alerts za metrikasi (Datadog/Grafana ni behind $0).
-2. **Backup restore drill (TD-004)** — Supabase inahifadhi kila siku **lakini haijajaribiwa kurudisha**. *(bado wewe)*
-   - **Hatua ya wewe (~1 saa):** Supabase Dashboard → Backups → jaribu restore kwenye project ya majaribio au anza upya DB ya testi; andika matokeo.
+2. **Backup restore drill (TD-004)** — DB ya **Render Postgres** (`rag-db`) ina backup policy ya Render **lakini haijajaribiwa kurudisha**. *(bado wewe)*
+   - **Hatua ya wewe (~1 saa):** Render Dashboard → `rag-db` → Backups → jaribu restore kwenye project/DB ya majaribio; andika matokeo (RTO/RPO).
 3. **Load/latency baseline — ✅ IMEKAMILIKA (PR #31):** kila query sasa hurekodi `retrieval_ms` na `generation_ms` (migration `c9f5e2a71d84`), na admin → Observability inaonyesha **p50/p95 kwa stage** (retrieval, generation) pamoja na jumla — baseline inajijenga kutoka traffic halisi.
    - **Hatua ya wewe:** fungua Admin → Observability baada ya wiki1 na nipe namba za p50/p95 ili zichapishwe kwenye jedwali la baseline hapa. *Kilichokubaliwa:* hakuna load test ya k6 bado (inahitaji malighafi ya kujaribu).
 
@@ -114,7 +114,7 @@
 | 1 | Backup restore drill + andika RTO/RPO | ⬜ Wewe (~1 saa) — hatua zipo P0 #2 |
 | 2 | Alerting | ✅ **Imekamilika (PR #31)** — health-probe cron + issue alerts; wewe weka Watch→Issues |
 | 3 | Latency baseline (p50/p95 kwa stage) | ✅ **Imekamilika (PR #31)** — metrics live kwenye Admin→Observability; wewe nipe namba baada ya wiki1 |
-| 4 | E2E smoke test (Playwright) + CI | ⬜ Mimi — PR ifuatao |
+| 4 | E2E smoke test (Playwright) + CI | ✅ **Imekamilika (PR #32)** — suite za Playwright (login, SSE, citations, upload) zinaendesha kwenye CI kila push |
 | 5 | Kusasisha TECH_DEBT/PRODUCTION_READINESS na ushahidi wa sasa | ✅ **Imekamilika (PR #33)** — sehemu mpya ya M10 + TD-001/007/008/010/013 zimefungwa |
 | 6 | Load test fupi (k6) dhidi ya endpoint ya majaribio | ⬜ Pamoja — baada ya2–3 |
 
@@ -138,8 +138,8 @@ Bidhaa (MVP feature-complete)        ██████████████ 
 Code quality gates                  ██████████████ 100%  ✅ kila PR
 Observability (trace/metrics/logs)  ██████████████ 100%  ✅ LangSmith+Prometheus+UI
 Security baseline                   ████████████░░ ~90%  ✅ pia: E2E, image scan (P1)
-Operational hardening ($0)          ████████░░░░░░ ~60%  🟡 alerts, restore drill, load baseline
+Operational hardening ($0)          ██████████░░░░ ~70%  🟡 restore drill, load baseline
 Staging / paid tooling              ░░░░░░░░░░░░░░  n/a  ⬜ imeahirishwa ($0)
 ```
 
-**Jumla: ~90% — bidhaa, code, observability, alerting, E2E na supply-chain scan zimekamilika; kinachobaki ni hatua za uendeshaji zinazohitaji wewe (drill ya backup, Watch→Issues, namba za baseline) na k6 load test baada ya baseline.**
+**Jumla: ~90% — bidhaa, code, observability, alerting, E2E, revocation tests (PG+Redis halisi kwenye CI) na supply-chain scan zimekamilika; kinachobaki ni hatua za uendeshaji zinazohitaji wewe (drill ya backup, Watch→Issues, namba za baseline) na k6 load test baada ya baseline.**

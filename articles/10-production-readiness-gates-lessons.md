@@ -37,7 +37,7 @@ My definition: a system is production-ready when every **required** acceptance g
 
 1. **Load/stress testing:** harness exists in the repo, **never executed** against staging. No p99, no throughput numbers — unmeasured is unmeasured.
 2. **Backup restore drill:** procedure documented (RTO/RPO 15 min), **drill pending operator action**.
-3. **Quality-evaluation gates:** labelled retrieval/faithfulness datasets do not exist yet (Part 6) — CI gates correctness, not answer quality.
+3. **Quality-evaluation gates:** the golden dataset and `make eval` harness exist, but numeric floors are unset and the eval is not yet a CI gate (Part 6) — CI currently gates correctness, not answer quality.
 4. **Per-user collection ACLs:** tenancy is collection-scoped; per-user document permissions are unimplemented.
 5. **SLO automation:** latency/fallback SLOs measured but not alerted; only availability alerting is live.
 6. **Staging:** on-demand Terraform stack; no permanent staging environment (free-tier constraint).
