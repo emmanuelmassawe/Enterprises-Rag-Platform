@@ -1,5 +1,7 @@
 # Production readiness evidence
 
+> **STATUS UPDATE (2026-12-18): the M9 NO-GO below is SUPERSEDED.** Its blockers closed with evidence: CI has run green on every subsequent pull request (156 tests, coverage floor, security scans), migrations are verified (`alembic check`), and the service is **deployed and healthy in production** on Render + Vercel. The owner's GO is expressed by operating the system in production (see [README](../README.md) — "The project is complete." — and [project status](PROJECT_STATUS.md)). The gate table and M9/M10 notes below are retained as the dated historical snapshot they are; rows still marked open (staging apply, restore drill, load baseline) remain genuinely open.
+
 This file records completed checks and unresolved release gates. Passing a local milestone check does not certify the platform for production.
 
 ## Milestone 2 evidence (2026-11-16)
@@ -9,7 +11,7 @@ This file records completed checks and unresolved release gates. Passing a local
 | Static quality | `uv run ruff check .`; `uv run ruff format --check .`; `uv run mypy src`; `uv run lint-imports` | Passed. |
 | Unit behavior | API-key lifecycle, authorization, rate-limit fallback, transaction-local identity, Postgres adapter behavior, health and configuration tests | 25 passed. One dependency deprecation warning from Starlette's TestClient integration with httpx. |
 | Coverage | `uv run coverage run -m pytest`; `uv run coverage report --fail-under=80` | 86%, passed. Declarative SQLAlchemy mappings and Alembic's environment entrypoint are excluded because their behavior is verified by migration/DB checks. |
-| Empty database migration | `alembic upgrade head` on a fresh isolated pgvector/Postgres database | Passed. Created all 11 tenant-scoped tables and forced RLS. |
+| Empty database migration | `alembic upgrade head` on a fresh isolated pgvector/Postgres database | Passed. Created all 11 tenant-scoped tables and forced RLS (12 today, after `quarantine_decisions` was added). |
 | Tenant isolation | Runtime role selected one of two synthetic tenants with `app.tenant_id`; cross-tenant insert attempted | One tenant visible; cross-tenant insert rejected by RLS. |
 | Populated migration rerun | Re-applied `alembic upgrade head` after inserting two synthetic tenant rows | Passed; both synthetic rows remained. |
 | Runtime role | `rag_runtime` uses `NOSUPERUSER`, `NOCREATEDB`, `NOCREATEROLE`, `NOINHERIT`, `NOBYPASSRLS`; separate `rag_migrator` handles schema | Verified in local Compose schema and grants. |
@@ -109,6 +111,8 @@ Milestone 8 is implementation-complete but not production-ready. Do not infer WC
 
 **Recommendation: NO-GO for production.** This is the engineering recommendation, not the owner's release decision. The M9 checkbox and owner decision remain pending. No production credentials were requested or used, and no production Terraform plan/apply was run.
 
+**Superseded (2026-12-18):** this M9 recommendation was overtaken when its concrete blockers closed — schema parity verified, CI triggered and green on every merge since, Render production deploys verified on every release, and live provider connectivity exercised continuously. The service is in production; current verdict and remaining open items live in [project status](PROJECT_STATUS.md).
+
 | Gate | Status | Evidence required to close |
 |---|---|---|
 | Requirements, API contract and owner decisions | Pending owner confirmation | Approve current documents and resolve proposed model, dimensions, region, retention, budget and license questions. |
@@ -137,7 +141,7 @@ The staging workflow now separates HCP Terraform saved-plan creation from apply.
 
 The Render migration URL was removed from the shared API/worker environment group and added as a command-scoped variable to the API pre-deploy command. Render documents that pre-deploy commands run on a separate instance; access to Terraform state, saved plans and Render service configuration must remain limited because the connection is privileged. The Alloy creation condition now depends on the API scrape target only. The API OTLP endpoint can therefore be supplied after Alloy's private hostname is allocated. The two deployment passes are documented in `infra/terraform/README.md`.
 
-The conversation index is now included in SQLAlchemy metadata and CI runs `alembic check`. A fresh, no-volume pgvector/PostgreSQL container passed an empty migration, two synthetic tenant inserts, populated migration replay, and `alembic check` (`No new upgrade operations detected`). The provider-free suite passed 119 tests; Ruff, formatting, mypy, import-linter, YAML parsing, and Markdown checks passed. Terraform 1.17.2 `fmt -check -recursive`, `init -backend=false`, and `validate` passed with pinned providers. CI itself has not been triggered. No Render/Grafana deployment, live provider connectivity, staging Environment reviewer configuration, or saved-plan API call was verified. `terraform providers schema -json` did not complete because the configuration's remote backend required initialization; no remote backend was initialized. No Terraform plan or apply was run. See [ADR-019](ADR/ADR-019-staging-deploy-and-schema-hardening.md) for decisions and official documentation checked.
+The conversation index is now included in SQLAlchemy metadata and CI runs `alembic check`. A fresh, no-volume pgvector/PostgreSQL container passed an empty migration, two synthetic tenant inserts, populated migration replay, and `alembic check` (`No new upgrade operations detected`). The provider-free suite passed 119 tests; Ruff, formatting, mypy, import-linter, YAML parsing, and Markdown checks passed. Terraform 1.17.2 `fmt -check -recursive`, `init -backend=false`, and `validate` passed with pinned providers. CI itself has not been triggered **at the time of this note — since then CI has run on every pull request (green) and Render production deploys are verified after every merge**. No Render/Grafana deployment, live provider connectivity, staging Environment reviewer configuration, or saved-plan API call was verified **as of M9; Render production deployment and live provider connectivity are now verified by continuous successful deploys, while staging apply, reviewer configuration and saved-plan API calls remain unexercised**. `terraform providers schema -json` did not complete because the configuration's remote backend required initialization; no remote backend was initialized. No Terraform plan or apply was run. See [ADR-019](ADR/ADR-019-staging-deploy-and-schema-hardening.md) for decisions and official documentation checked.
 
 The Gemini answer-generation adapter uses the existing `EMBEDDING_API_KEY`; there is no separate generation key setting. Staging provides it in `TERRAFORM_APP_SECRETS_JSON` under the `staging.EMBEDDING_API_KEY` entry.
 

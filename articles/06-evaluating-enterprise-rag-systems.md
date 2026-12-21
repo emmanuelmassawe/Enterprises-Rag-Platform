@@ -18,8 +18,8 @@ A pytest suite asserts deterministic behaviour: given input X, output Y. LLM sys
 |---|---|---|
 | Contract & regression tests | Schemas, permissions, guardrail invariants, cache/revocation correctness | **Live in CI** (156 tests, 85% coverage, real PostgreSQL + Redis integration). |
 | Red-team suite | Injection, PII, canary, jailbreak resistance | **Live in CI** (behavioural, adversarial cases). |
-| Retrieval metrics (Recall@K, MRR, nDCG) | Did we fetch the right chunks? | **Designed, not yet run** — needs a labelled query→evidence set. |
-| Generation metrics (answer relevance, faithfulness, citation accuracy) | Is the answer true to evidence? | **Designed, not yet run** — needs claim–source human labels; LLM-as-a-judge planned with calibration checks. |
+| Retrieval metrics (Recall@K, MRR, nDCG) | Did we fetch the right chunks? | **Harness exists, not yet baselined** — golden dataset with expected source chunk IDs plus `make eval` scoring; thresholds intentionally unset until the first reviewed baseline. |
+| Generation metrics (answer relevance, faithfulness, citation accuracy) | Is the answer true to evidence? | **Harness exists, not yet baselined** — LLM-as-a-judge (Gemini) implemented in `make eval`; human calibration and numeric floors still pending. |
 | Cost & latency per query | Unit economics | **Live**: spend and percentiles recorded per query in Admin → Observability ($0.04 across the first 42 production queries). |
 | Human evaluation | Ground truth | **Planned**: rubric-based review of a sampled answer set — the only layer that can validate the judge. |
 
@@ -33,7 +33,7 @@ A judge model is cheap, scalable, and consistent — and confidently wrong on ex
 
 ## Gates: what CI actually enforces today
 
-Every pull request: coverage floor **80%**, type-safety, architecture contracts, security scans, red-team cases, end-to-end Playwright flows. What CI does *not* yet gate: retrieval quality deltas, faithfulness scores, or answer-relevance regressions — because the dataset does not exist yet. Stating that plainly is the point of this article: **my current gates protect correctness; my quality gates are the next milestone.**
+Every pull request: coverage floor **80%**, type-safety, architecture contracts, security scans, red-team cases, end-to-end Playwright flows. What CI does *not* yet gate: retrieval quality deltas, faithfulness scores, or answer-relevance regressions — because the quality floors are not set yet (the golden dataset and `make eval` harness exist; thresholds stay unset until an owner-approved baseline). Stating that plainly is the point of this article: **my current gates protect correctness; my quality gates are the next milestone.**
 
 ## Baselines and honest numbers
 

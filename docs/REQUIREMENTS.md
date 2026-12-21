@@ -1,6 +1,6 @@
 # Requirements
 
-Status: Phase 0 proposal, pending owner approval. This document does not authorize implementation.
+Status: Phase 0 proposal, pending owner approval. This document does not authorize implementation. **Update (2026-12-18):** the platform it proposed has since been implemented and is running in production — see [project status](PROJECT_STATUS.md) and the README; this file remains the historical requirements baseline.
 
 ## Purpose and scope
 
