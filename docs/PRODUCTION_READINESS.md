@@ -1,6 +1,6 @@
 # Production readiness evidence
 
-> **STATUS UPDATE (2026-12-18): the M9 NO-GO below is SUPERSEDED.** Its blockers closed with evidence: CI has run green on every subsequent pull request (156 tests, coverage floor, security scans), migrations are verified (`alembic check`), and the service is **deployed and healthy in production** on Render + Vercel. The owner's GO is expressed by operating the system in production (see [README](../README.md) — "The project is complete." — and [project status](PROJECT_STATUS.md)). The gate table and M9/M10 notes below are retained as the dated historical snapshot they are; rows still marked open (staging apply, restore drill, load baseline) remain genuinely open.
+> **STATUS UPDATE (2026-12-20): the M9 NO-GO below is SUPERSEDED.** Its blockers closed with evidence: CI has run green on every subsequent pull request (156 tests, coverage floor, security scans), migrations are verified (`alembic check`), and the service is **deployed and healthy in production** on Render + Vercel. The owner's GO is expressed by operating the system in production (see [README](../README.md) — "The project is complete." — and [project status](PROJECT_STATUS.md)). The gate table and M9/M10 notes below are retained as the dated historical snapshot they are; rows still marked open (staging apply, restore drill, load baseline) remain genuinely open.
 
 This file records completed checks and unresolved release gates. Passing a local milestone check does not certify the platform for production.
 
@@ -111,7 +111,7 @@ Milestone 8 is implementation-complete but not production-ready. Do not infer WC
 
 **Recommendation: NO-GO for production.** This is the engineering recommendation, not the owner's release decision. The M9 checkbox and owner decision remain pending. No production credentials were requested or used, and no production Terraform plan/apply was run.
 
-**Superseded (2026-12-18):** this M9 recommendation was overtaken when its concrete blockers closed — schema parity verified, CI triggered and green on every merge since, Render production deploys verified on every release, and live provider connectivity exercised continuously. The service is in production; current verdict and remaining open items live in [project status](PROJECT_STATUS.md).
+**Superseded (2026-12-20):** this M9 recommendation was overtaken when its concrete blockers closed — schema parity verified, CI triggered and green on every merge since, Render production deploys verified on every release, and live provider connectivity exercised continuously. The service is in production; current verdict and remaining open items live in [project status](PROJECT_STATUS.md).
 
 | Gate | Status | Evidence required to close |
 |---|---|---|

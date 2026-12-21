@@ -1,6 +1,6 @@
 # Service Level Objectives
 
-The numeric targets below were proposed at M9 (2026-11-17), confirm with owner. **Update (2026-12-18):** production measurement now exists — Admin → Observability records end-to-end and per-stage (retrieval/generation) percentiles over live traffic; the first production window showed p50 ≈ 5.9 s and p95 ≈ 23.3 s before the 25 s timeout fix, against the revised interactive target of **p50 ≤ 10 s, p95 ≤ 12 s**. Rows keep their M9 wording where unchanged; the first-token row is superseded by the progress-only SSE contract.
+The numeric targets below were proposed at M9 (2026-11-17), confirm with owner. **Update (2026-12-20):** production measurement now exists — Admin → Observability records end-to-end and per-stage (retrieval/generation) percentiles over live traffic; the first production window showed p50 ≈ 5.9 s and p95 ≈ 23.3 s before the 25 s timeout fix, against the revised interactive target of **p50 ≤ 10 s, p95 ≤ 12 s**. Rows keep their M9 wording where unchanged; the first-token row is superseded by the progress-only SSE contract.
 
 | SLI | Proposed objective | Measurement | Alert response |
 |---|---|---|---|
