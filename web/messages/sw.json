@@ -125,6 +125,15 @@
                    "loginDescription":  "Leta nyaraka zinazoaminika za timu katika eneo moja. Kila jibu linaunganishwa na chanzo chake.",
                    "reviewBeforeActing":  "Kagua marejeo kabla ya kuchukua hatua. Sagefield hujibu kwa vyanzo vinavyopatikana kwenye eneo lako.",
                    "evidenceLed":  "Majibu yanayotegemea ushahidi",
-                   "loginHeadline":  "Jua majibu yako yanatoka wapi."
+                   "loginHeadline":  "Jua majibu yako yanatoka wapi.",
+                   "you":  "Wewe",
+                   "tryDemo":  "Jaribu onyesho la moja kwa moja →",
+                   "demoBadge":  "Onyesho la moja kwa moja",
+                   "demoNote":  "Data ya mfano tu · mazungumzo haya hayahifadhiwa",
+                   "demoPlaceholder":  "Uliza swali kuhusu hati ya mfano…",
+                   "demoQuota":  "Kikomo cha maswali ya kila siku kwenye demo kimefikiwa. Tafadhali rudi kesho.",
+                   "demoEmptyHelp":  "Hati ndogo ya mfano imepakiwa tayari. Uliza chochote kuhusu likizo, kufanya kazi nyumbani, matumizi, usalama au uanzishaji — kila jibu linaonyesha vyanzo vyake.",
+                   "demoScopeNote":  "Inajibu kutoka kwenye hati ya mfano",
+                   "demoFooter":  "Demo inatumia nyaraka za mfano. Kinachoandikwa hakihifadhiwa."
                }
 }

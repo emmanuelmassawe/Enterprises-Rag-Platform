@@ -1,4 +1,4 @@
-.PHONY: setup dev test lint typecheck web-setup web-lint web-typecheck web-build smoke security-audit migrate bootstrap eval redteam load-test tf-plan tf-apply
+.PHONY: setup dev test lint typecheck web-setup web-lint web-typecheck web-build smoke security-audit migrate bootstrap demo-seed eval redteam load-test tf-plan tf-apply
 
 setup:
 	uv sync --all-groups
@@ -43,6 +43,12 @@ migrate:
 
 bootstrap:
 	docker compose --profile tools run --rm migrator python -m rag.db.bootstrap --tenant-name "$(TENANT_NAME)"
+
+# Seeds the deterministic public demo tenant (read-only key + synthetic
+# handbook). Requires MIGRATION_DATABASE_URL and EMBEDDING_API_KEY; prints
+# the rotated demo API key once (feed it to Vercel as DEMO_API_KEY).
+demo-seed:
+	docker compose --profile tools run --rm migrator python -m rag.db.demo_seed
 
 # These targets are activated in the milestones that introduce their tools and data.
 eval:

@@ -179,6 +179,52 @@ async def _persist_exchange(
         raise ProblemException(404, "not_found", "Not found", "Conversation was not found.")
 
 
+async def _consume_demo_quota(request: Request, principal: Principal) -> None:
+    """Charge the public demo tenant a daily question budget before generation.
+
+    Only the deterministic demo tenant is metered; every other tenant keeps
+    the per-minute rate limit alone. The day window is a second consume call
+    (the limiter keys include the window size), so reads and per-minute
+    traffic are unaffected.
+    """
+    settings = request.app.state.settings
+    if principal.tenant_id != settings.demo_quota_tenant_id:
+        return
+    if not settings.demo_enabled:
+        # Kill-switch: with the demo off the tenant is not served at all.
+        raise ProblemException(
+            404,
+            "not_found",
+            "Not found",
+            "The resource does not exist.",
+        )
+    if settings.demo_quota_per_day <= 0:
+        return
+    limiter = request.app.state.rate_limiter
+    if limiter is None:
+        raise ProblemException(
+            503,
+            "dependency_unavailable",
+            "Service unavailable",
+            "Rate limiting is unavailable.",
+        )
+    decision = await limiter.consume(
+        str(principal.tenant_id),
+        str(principal.key_id),
+        settings.demo_quota_per_day,
+        86_400,
+    )
+    if not decision.allowed:
+        retry_after = max(1, decision.reset_at - int(request.app.state.clock()))
+        raise ProblemException(
+            429,
+            "demo_quota_exceeded",
+            "Demo quota reached",
+            "The live demo has reached its daily question limit. Please try again later.",
+            {"Retry-After": str(retry_after)},
+        )
+
+
 @router.post("/query", response_model=None)
 async def query(
     body: QueryInput,
@@ -187,6 +233,7 @@ async def query(
     service: Annotated[QueryApplication, Depends(_service)],
 ) -> object:
     """Answer from tenant-authorized collection evidence."""
+    await _consume_demo_quota(request, principal)
     await _validate_conversation(request, body, principal)
     if not body.stream:
         result = await _run_query(request, body, principal, service)

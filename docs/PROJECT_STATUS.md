@@ -25,6 +25,7 @@
 - Red-team tests (direct/indirect injection, Base64, Swahili, hidden Unicode)
 
 ### RAG na Jibu
+- **Demo ya umma ya kusoma tu** (bila kuingia, PR huu): `/[locale]/demo` + BFF `/api/demo/*` (allowlist: query + collections pekee), synthetic handbook iliyoseediwa na `make demo-seed`, kikomo cha maswali **50/siku** (`DEMO_QUOTA_PER_DAY`), kill-switch `DEMO_ENABLED` (web + API), stateless (hakuna historia inayoshirikiwa kati ya wageni)
 - Hybrid retrieval: dense + lexical **kwa wakati mmoja** (PR #25) + RRF fusion
 - Answer cache ya Redis (dakika5, epoch invalidation) — **inafanya kazi ndani ya conversation** (PR #24)
 - Structured output (JSON schema), thinking level `low`, timeout **25s production** (ilipanda kutoka 10s kwa PR #50 kutoka telemetry halisi — p95 iliyopasuka) + fallback model kwenye timeout/5xx/429 (PR #28)

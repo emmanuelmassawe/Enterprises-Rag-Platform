@@ -4,9 +4,16 @@ from functools import lru_cache
 from pathlib import Path
 from tempfile import gettempdir
 from typing import Literal, Self
+from uuid import UUID
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Deterministic tenant id for the public read-only demo (uuid5 of the
+# repository URL). The daily demo quota in the query router and the demo
+# seed both key off this exact tenant, so no environment variable is needed
+# for the quota to be active.
+DEMO_TENANT_ID = UUID("809ea3be-7f30-50a1-819f-83a7f7614696")
 
 
 class Settings(BaseSettings):
@@ -78,6 +85,14 @@ class Settings(BaseSettings):
     rate_limit_window_seconds: int = Field(default=60, ge=1, le=86_400)
     rate_limit_memory_fallback_requests: int = Field(default=10, ge=1, le=10_000)
     rate_limit_memory_fallback_window_seconds: int = Field(default=60, ge=1, le=86_400)
+    # Public demo: daily question budget for DEMO_TENANT_ID only (0 disables).
+    # Counted against the same fixed-window limiter with an 86400s window, so
+    # an anonymous visitor can never spend an unbounded amount of LLM tokens.
+    # demo_enabled is the API-side kill-switch: false refuses the demo tenant
+    # outright (the web side gates the pages and proxy with the same flag).
+    demo_enabled: bool = False
+    demo_quota_per_day: int = Field(default=50, ge=0, le=100_000)
+    demo_quota_tenant_id: UUID = DEMO_TENANT_ID
     metrics_scrape_token: SecretStr | None = None
     otel_exporter_otlp_endpoint: str | None = Field(default=None, max_length=2_048)
     langsmith_tracing: bool = False
