@@ -125,6 +125,15 @@
                    "loginDescription":  "Bring trusted team documents into one thoughtful workspace. Every answer stays connected to its source.",
                    "reviewBeforeActing":  "Review citations before acting. Sagefield answers only from sources available in your workspace.",
                    "evidenceLed":  "Evidence-led answers",
-                   "loginHeadline":  "Know where your answers come from."
+                   "loginHeadline":  "Know where your answers come from.",
+                   "you":  "You",
+                   "tryDemo":  "Try the live demo →",
+                   "demoBadge":  "Live demo",
+                   "demoNote":  "Synthetic sample data · this conversation is not saved",
+                   "demoPlaceholder":  "Ask a question about the sample handbook…",
+                   "demoQuota":  "The demo's daily question limit has been reached. Please come back tomorrow.",
+                   "demoEmptyHelp":  "A small synthetic handbook is pre-loaded. Ask anything about leave, remote work, expenses, security or onboarding — every answer shows its sources.",
+                   "demoScopeNote":  "Answering from the sample handbook",
+                   "demoFooter":  "Demo uses synthetic documents. Nothing you type is saved."
                }
 }

@@ -40,6 +40,10 @@ Local startup: copy `web/.env.example` to `web/.env.local`, set an Auth.js secre
 
 The `rag-web` Render service is opt-in in the staging Terraform workflow. It requires web origin/API URL variables plus protected `TERRAFORM_WEB_SECRETS_JSON` with `AUTH_SECRET`, Google OAuth values, and the approved email-to-API-key identity map. The web service does not receive API provider/storage environment-group secrets. See [ADR-018](docs/ADR/ADR-018-milestone-8-web-workspace.md) and the [UX specification](docs/UX.md). UI screenshots are a release artifact after a non-production Google test identity and staging URL are configured; do not add customer data or bypass authentication to create them.
 
+### Live read-only demo
+
+With `DEMO_ENABLED=true` on both deployments, signed-out visitors get a working **read-only demo** at `/[locale]/demo` (linked from the login page): the seeded synthetic handbook only, stateless questions with no conversation history shared between visitors, and a per-IP daily question quota on the API (`DEMO_QUOTA_PER_DAY`, default 50, `0` disables metering). The web BFF proxy (`/api/demo/*`) is an allowlist for `POST /v1/query` and `GET /v1/collections` only — every write, admin, document or conversation path returns 404 before any upstream call, and the API-side kill-switch refuses the demo tenant outright when the flag is off. The demo tenant is a dedicated synthetic row (`DEMO_TENANT_ID`); RLS and real tenant data are untouched. Seed it with `make demo-seed`, which prints the one-time demo API key consumed by the web deployment.
+
 ## Architecture
 
 ```mermaid
@@ -98,6 +102,9 @@ In another terminal, `make smoke` checks liveness and readiness. Or run `docker 
 | `LANGSMITH_PROJECT`, `LANGSMITH_ENDPOINT`, `LANGSMITH_SAMPLE_RATE` | `rag-development`, unset, `1.0` | Environment-scoped project, optional regional endpoint and bounded sampling fraction. Confirm region/retention with owner. |
 | `AI_INPUT_PII_ACTION` | `flag` | `flag`, `redact`, or `block` common email/credential-shaped query input; proposed default needs owner confirmation. |
 | `GENERATION_ENABLED` | `true` | Set false to disable generation while query requests return a safe refusal. |
+| `DEMO_ENABLED` | `false` | Publishes the public read-only demo (`/[locale]/demo`, `/api/demo/*` proxy, API-side demo access). Off everywhere until the owner enables it. |
+| `DEMO_QUOTA_PER_DAY` | `50` | Daily question budget for the demo tenant only, counted per IP-key on the API (`0` disables metering). |
+| `DEMO_TENANT_ID` | fixed constant | Deterministic demo tenant UUID shared by the quota guard and `make demo-seed`; not configurable per environment. |
 | `WORKER_METRICS_PORT` | `9000` | Internal worker Prometheus endpoint; bind only on the private service network. |
 | `DATABASE_URL` | Compose local runtime URL | Runtime Postgres connection using a non-owner role. |
 | `MIGRATION_DATABASE_URL` | Compose local migration URL | Privileged one-off migration connection; never used by API request handling. |

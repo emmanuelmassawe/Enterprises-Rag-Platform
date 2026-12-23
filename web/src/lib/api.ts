@@ -3,8 +3,8 @@ import { z } from "zod";
 export const problemSchema = z.object({ code: z.string().optional(), detail: z.string().optional(), title: z.string().optional() }).passthrough();
 export type ApiProblem = z.infer<typeof problemSchema>;
 
-export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`/api/rag/v1/${path.replace(/^\//, "")}`, { ...init, cache: "no-store" });
+export async function apiFetch<T>(path: string, init?: RequestInit, base = "/api/rag"): Promise<T> {
+  const response = await fetch(`${base}/v1/${path.replace(/^\//, "")}`, { ...init, cache: "no-store" });
   if (!response.ok) {
     const payload: unknown = await response.json().catch(() => ({}));
     const problem = problemSchema.safeParse(payload);
@@ -25,11 +25,12 @@ export type Citation = { chunk_id: string; document_id: string; filename: string
 export type Message = { id: string; role: "user" | "assistant"; content: string; citations: Citation[]; request_id: string | null; created_at: string };
 
 export async function streamQuery(
-  body: { question: string; collection_ids: string[]; conversation_id: string; stream: true },
+  body: { question: string; collection_ids: string[]; conversation_id: string | null; stream: true },
   signal: AbortSignal,
   onEvent: (name: string, data: Record<string, unknown>) => void,
+  base = "/api/rag",
 ): Promise<void> {
-  const response = await fetch("/api/rag/v1/query", {
+  const response = await fetch(`${base}/v1/query`, {
     method: "POST",
     headers: { "content-type": "application/json", accept: "text/event-stream" },
     body: JSON.stringify(body),
@@ -38,7 +39,9 @@ export async function streamQuery(
   if (!response.ok || !response.body) {
     const payload: unknown = await response.json().catch(() => ({}));
     const issue = problemSchema.safeParse(payload);
-    throw new Error(issue.success ? issue.data.detail ?? "The question could not be answered." : "The question could not be answered.");
+    const error = new Error(issue.success ? issue.data.detail ?? "The question could not be answered." : "The question could not be answered.");
+    (error as Error & { status?: number }).status = response.status;
+    throw error;
   }
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
