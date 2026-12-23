@@ -308,8 +308,8 @@ async def _ensure_documents(
         document_id = uuid4()
         await connection.execute(
             text(
-                "INSERT INTO documents (id, tenant_id, collection_id, content_hash, name, status)"
-                " VALUES (:did, :tid, :cid, :hash, :name, 'ready')"
+                "INSERT INTO documents (id, tenant_id, collection_id, content_hash, name,"
+                " status, source) VALUES (:did, :tid, :cid, :hash, :name, 'ready', 'seed')"
             ),
             {
                 "did": document_id,
@@ -327,9 +327,9 @@ async def _ensure_documents(
             await connection.execute(
                 text(
                     "INSERT INTO chunks (id, tenant_id, document_id, collection_id, ordinal,"
-                    " content, embedding, embedding_dimensions, page, section, status, source)"
+                    " content, embedding, embedding_dimensions, page, section)"
                     " VALUES (:kid, :tid, :did, :cid, :ordinal, :content,"
-                    " CAST(:embedding AS vector), :dims, :page, :section, 'ready', 'seed')"
+                    " CAST(:embedding AS vector), :dims, :page, :section)"
                 ),
                 {
                     "kid": uuid4(),

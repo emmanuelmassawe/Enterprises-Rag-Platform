@@ -19,6 +19,8 @@ import os
 import secrets
 import uuid
 
+import asyncpg
+
 TENANT_ID = uuid.UUID("6e2f1c7a-4d1e-4b9a-8c3f-9a2e51d7b001")
 # Deterministic public-demo tenant (matches rag.core.config.DEMO_TENANT_ID).
 DEMO_TENANT_ID = uuid.UUID("809ea3be-7f30-50a1-819f-83a7f7614696")
@@ -36,7 +38,7 @@ _DEMO_CHUNKS = [
 ]
 
 
-async def _seed_demo(conn: "asyncpg.Connection") -> str:
+async def _seed_demo(conn: asyncpg.Connection) -> str:
     """Read-only demo tenant + synthetic handbook; returns the demo token."""
     from rag.adapters.embeddings.mock import MockEmbeddings
 
@@ -68,8 +70,8 @@ async def _seed_demo(conn: "asyncpg.Connection") -> str:
     joined = "\n".join(_DEMO_CHUNKS)
     await conn.execute(
         """
-        INSERT INTO documents(id, tenant_id, collection_id, content_hash, name, status)
-        VALUES($1, $2, $3, $4, 'leave-policy.pdf', 'ready')
+        INSERT INTO documents(id, tenant_id, collection_id, content_hash, name, status, source)
+        VALUES($1, $2, $3, $4, 'leave-policy.pdf', 'ready', 'seed')
         """,
         document_id,
         DEMO_TENANT_ID,
@@ -83,8 +85,8 @@ async def _seed_demo(conn: "asyncpg.Connection") -> str:
             """
             INSERT INTO chunks(
                 id, tenant_id, document_id, collection_id, ordinal, content,
-                embedding, embedding_dimensions, page, section, status, source
-            ) VALUES($1, $2, $3, $4, $5, $6, $7::vector, 768, $8, $9, 'ready', 'seed')
+                embedding, embedding_dimensions, page, section
+            ) VALUES($1, $2, $3, $4, $5, $6, $7::vector, 768, $8, $9)
             """,
             uuid.uuid4(),
             DEMO_TENANT_ID,
@@ -103,8 +105,6 @@ async def main() -> None:
     dsn = os.environ["DATABASE_URL"]
     if dsn.startswith("postgresql+asyncpg://"):
         dsn = "postgresql://" + dsn[len("postgresql+asyncpg://") :]
-    import asyncpg
-
     conn = await asyncpg.connect(dsn)
     try:
         await conn.execute(

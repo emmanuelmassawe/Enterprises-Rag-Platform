@@ -5,6 +5,13 @@ import { expect, test, type Page } from "@playwright/test";
 // synthetic handbook seeded by scripts/e2e_seed.py.
 
 async function askDemo(page: Page, question: string): Promise<void> {
+  // The composer is only usable once the demo collections have loaded;
+  // wait for that fetch so the first question is never sent with an empty
+  // collection scope.
+  await page.waitForResponse(
+    (response) => response.url().includes("/api/demo/v1/collections") && response.ok(),
+    { timeout: 15_000 },
+  );
   const composer = page.getByLabel("Ask a question about the sample handbook…");
   await expect(composer).toBeVisible();
   await composer.fill(question);
