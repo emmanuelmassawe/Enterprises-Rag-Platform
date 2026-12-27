@@ -1,6 +1,8 @@
 # Enterprise Hybrid RAG & LLMOps gateway  Platform
 
 <img width="1359" height="715" alt="image" src="https://github.com/user-attachments/assets/dc439055-a884-436f-9aba-1af852fcb2f4" />
+<img width="1347" height="726" alt="image" src="https://github.com/user-attachments/assets/ae4f1f5a-c5a3-4099-aef5-10d839c44d17" />
+
 
 
 Foundation for a multi-tenant document question-answering service. The current implementation provides FastAPI, PostgreSQL tenant RLS, hashed API-key authentication, Redis-backed rate limiting and ingestion jobs, protected metrics, private PDF ingestion, hybrid retrieval, guarded answers with citations, SSE, evaluations, security controls, and Render/Grafana Terraform. Milestone 8 adds the Next.js workspace with Google OIDC, a server-side BFF, streaming chat, knowledge management, and role-gated admin screens. No paid resources have been created because owner account, region, plans, budget, remote state, and provider values are not configured. The planned v1 scope is complete and deployed; see [project status](#project-status-complete).
