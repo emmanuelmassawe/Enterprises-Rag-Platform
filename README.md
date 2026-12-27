@@ -7,6 +7,11 @@
 
 Foundation for a multi-tenant document question-answering service. The current implementation provides FastAPI, PostgreSQL tenant RLS, hashed API-key authentication, Redis-backed rate limiting and ingestion jobs, protected metrics, private PDF ingestion, hybrid retrieval, guarded answers with citations, SSE, evaluations, security controls, and Render/Grafana Terraform. Milestone 8 adds the Next.js workspace with Google OIDC, a server-side BFF, streaming chat, knowledge management, and role-gated admin screens. No paid resources have been created because owner account, region, plans, budget, remote state, and provider values are not configured. The planned v1 scope is complete and deployed; see [project status](#project-status-complete).
 
+<img width="1339" height="724" alt="image" src="https://github.com/user-attachments/assets/27b753a3-0b58-4465-ba6a-cebc62e0b210" />
+<img width="1363" height="726" alt="image" src="https://github.com/user-attachments/assets/c9304ec5-e587-43c1-8af9-6bbb8e2dd1b2" />
+
+
+
 ## Contents
 
 - [Requirements](docs/REQUIREMENTS.md)
