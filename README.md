@@ -1,5 +1,9 @@
 # Enterprise Hybrid RAG & LLMOps gateway  Platform
-https://youtu.be/cldtsbQyDPA
+## Demo
+
+[![Watch the demo on YouTube](https://img.youtube.com/vi/cldtsbQyDPA/maxresdefault.jpg)](https://youtu.be/cldtsbQyDPA)
+
+*6 min walkthrough: [what the video shows, for example upload, question, cited answer, trace].*
 <img width="1359" height="715" alt="image" src="https://github.com/user-attachments/assets/dc439055-a884-436f-9aba-1af852fcb2f4" />
 <img width="1347" height="726" alt="image" src="https://github.com/user-attachments/assets/ae4f1f5a-c5a3-4099-aef5-10d839c44d17" />
 
